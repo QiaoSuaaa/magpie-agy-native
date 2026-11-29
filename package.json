@@ -13,6 +13,12 @@
     "agy"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hina1016/magpie-agy-native.git"
+  },
+  "homepage": "https://github.com/hina1016/magpie-agy-native#readme",
+  "bugs": "https://github.com/hina1016/magpie-agy-native/issues",
   "engines": {
     "node": ">=20"
   },

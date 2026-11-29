@@ -26,8 +26,10 @@
 2. 安装插件。`magpie` 不在 PATH 里时，改用 `/Applications/magpie.app/Contents/MacOS/magpie`：
 
    ```sh
-   magpie plugin add /path/to/magpie-agy-native
+   magpie plugin add github:hina1016/magpie-agy-native
    ```
+
+   连不上 GitHub 的话，可以先把仓库下载到本地，再用 `magpie plugin add <本地路径>` 安装。
 
 3. 在 **Agents** 页打开 **Antigravity · native + magpie**。
 4. 重启 Antigravity；用 `agy` 的话，新开一个终端。
@@ -79,7 +81,7 @@ tail -f ~/.config/magpie/agy-native/daemon.log
   - 不想让插件改 shell 配置，就把 `shell` 设为 `off`，自己设置 `CLOUD_CODE_URL`。
 - **改动要重启才生效**：打开或关闭这一行、调整注入的模型之后，都要重启 Antigravity；`agy` 要新开终端。
 - **本地端点承载 Antigravity 的全部 Google 流量**：所有请求都经过 `127.0.0.1:47390`。只要这一行开着、magpie 在运行，端点退出后插件会把它重新拉起。端点不在的那段时间，已经开着的 Antigravity 连不上 Google，重启 Antigravity 就能恢复直连。
-- **更新插件时**：新版本的端点先启动，等旧端点手上的请求都跑完才接手，正在进行的任务不会被打断。如果 30 分钟里始终有请求在进行，旧端点到时也会让位，那时还没完成的请求会中断。
+- **更新插件时**（`magpie plugin update`）：新版本的端点先启动，等旧端点手上的请求都跑完才接手，正在进行的任务不会被打断。如果 30 分钟里始终有请求在进行，旧端点到时也会让位，那时还没完成的请求会中断。
 - **Orchestrator 的取舍**：Google 下发的配置会让 Antigravity 把实验开关的刷新切到新的 AICode 服务。那条路不经过本地端点，几分钟后 magpie 模型就会从 Orchestrator 的候选名单里消失。为了保住名单，插件把 `use-aicode-mendel` 改为 false，让开关刷新继续走 Cloud Code。Google 能看到这个差异。用不到 Orchestrator 的话，把 `orchestrator` 设为 `off` 即可。
 - **账号风险**：发给 Google 的请求都由 Antigravity 自己发出，端点原样转发，除了上一条的开关。但在同一个会话里混用模型时，Google 会看到不是它的模型生成的回合（见[隐私](#隐私)）。所以仍不能保证不被识别或限制。是否使用、是否符合服务条款，请自行判断。
 - **注入数量有上限**：默认最多注入 120 个条目。另外，magpie 默认只给这一行开放一部分模型，可以在 Agents 页调整。

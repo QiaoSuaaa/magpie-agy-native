@@ -26,8 +26,10 @@ Requirements: macOS, with Antigravity and magpie installed and magpie running. T
 2. Install the plugin. If `magpie` is not on your PATH, use `/Applications/magpie.app/Contents/MacOS/magpie`:
 
    ```sh
-   magpie plugin add /path/to/magpie-agy-native
+   magpie plugin add github:hina1016/magpie-agy-native
    ```
+
+   If GitHub can't be reached from magpie, download the repository first and install it with `magpie plugin add <local path>`.
 
 3. On the **Agents** page, turn on **Antigravity · native + magpie**.
 4. Restart Antigravity. For `agy`, open a new terminal.
@@ -79,7 +81,7 @@ How it works, in detail: [docs/DESIGN.md](docs/DESIGN.md) (in Chinese).
   - If you'd rather the plugin left your shell profile alone, set `shell` to `off` and set `CLOUD_CODE_URL` yourself.
 - **Changes take a restart**: after turning the row on or off, or changing the models it adds, restart Antigravity; for `agy`, open a new terminal.
 - **All of Antigravity's Google traffic goes through the local endpoint**: every request passes `127.0.0.1:47390`. While the row is on and magpie is running, the plugin starts the endpoint again whenever it exits. Until it is back, an Antigravity that is already running can't reach Google; restarting Antigravity connects it to Google directly.
-- **Updating the plugin**: the new version's endpoint starts first and takes over only once the old one has no request in flight, so a running task isn't cut off. If requests never stop for 30 minutes, the old endpoint makes way anyway, and whatever is still running then is cut off.
+- **Updating the plugin** (`magpie plugin update`): the new version's endpoint starts first and takes over only once the old one has no request in flight, so a running task isn't cut off. If requests never stop for 30 minutes, the old endpoint makes way anyway, and whatever is still running then is cut off.
 - **The Orchestrator trade-off**: the configuration Google sends makes Antigravity move its flag polls to the new AICode service. That route doesn't pass the local endpoint, and a few minutes later magpie's models drop out of the Orchestrator's candidate lists. To keep them there, the plugin sets `use-aicode-mendel` to false, so flag polls stay on Cloud Code. Google can see this difference. If you don't use the Orchestrator, set `orchestrator` to `off`.
 - **Account risk**: the requests that reach Google are Antigravity's own, passed on unchanged, apart from the flag above. But when one conversation mixes models, Google sees turns its models didn't write (see [Privacy](#privacy)). So there is no guarantee your use won't be noticed or limited. Whether to use the plugin, and whether that fits the terms of service, is your call.
 - **A limit on entries**: by default at most 120 entries are added. Also, magpie gives this row only some of its models by default; you can change that on the Agents page.
