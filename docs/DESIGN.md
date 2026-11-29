@@ -49,6 +49,22 @@ fi
 
 日志里，发往 Google 的每个生成请求只记录请求类型和模型 id，不记录内容。
 
+### 只服务本机的 Antigravity
+
+网页也能访问 127.0.0.1。如果不设防，打开一个专门针对这个端口的网页，就能借端点调用 magpie 的模型，消耗你的额度。所以 0.1.9 起，端点先看请求是谁发的（`callerRefusal`），下面三种一律回 403：
+
+- **Host 的主机名不是 `127.0.0.1`、`localhost` 或 `[::1]`**：用 DNS 重绑定把自己的域名指到 127.0.0.1 的网页，发来的 Host 是它自己的域名。
+- **带 `Origin`**：浏览器发的每个 POST 都带。
+- **带 `Sec-Fetch-Site`**：Chrome、Firefox、Safari 给每个请求都加。
+
+`Sec-Fetch-Mode` 不作为依据，因为 Node 的 fetch 自己就会加上它。同一种来源被拒，日志只记一行。管理接口的令牌改用 `timingSafeEqual` 比较。
+
+这几条规则的依据，是 2026-11-29 的实测：
+
+- agy 1.5.20 经一个记录端口发出 9 个请求（`loadCodeAssist`、`fetchAvailableModels`、`listExperiments` 等）。它们只带 host、user-agent、content-length、authorization、content-type、accept-encoding 这几个头，host 取自 `CLOUD_CODE_URL`，也就是 `127.0.0.1:端口`。
+- Node 24 和 Bun 1.4.5 的 fetch 都不带 `Origin`。
+- Antigravity 里只有语言服务器和两个 Helper 进程的环境里有 `CLOUD_CODE_URL`。观察期间，连到端点的只有语言服务器和插件自己。
+
 ## 模型条目
 
 - **id**：`magpie-<provider>-<model>`；有推理档位的模型，每个档位一个条目，id 为 `<组 id>-<档位>`。两个模型的 id 撞名时，后一个按 magpie 模型 id 加一段短哈希，保证结果稳定。

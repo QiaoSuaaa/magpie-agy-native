@@ -107,7 +107,7 @@ How it works, in detail: [docs/DESIGN.md](docs/DESIGN.md) (in Chinese).
 | `~/.config/magpie/agy-native/signature-vault.json` | The reasoning signatures magpie's models put on tool calls; at most 5000, kept for 30 days |
 | `~/.config/magpie/agy-native/backups/` | Backups of shell profiles from before their first change |
 
-**Local only**: the endpoint listens on `127.0.0.1` only, and its control route needs a local token.
+**Local only**: the endpoint listens on `127.0.0.1` only and serves only Antigravity and agy on this computer. It refuses a request whose Host isn't `127.0.0.1` or `localhost`, and one that carries `Origin` or `Sec-Fetch-Site`, as a browser's requests do, so a web page can't use magpie's models through it. Its control routes also need a local token.
 
 ## License
 
