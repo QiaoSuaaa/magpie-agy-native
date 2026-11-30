@@ -9,6 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createProxy, callerRefusal } from '../lib/proxy.mjs'
 import { PLACEHOLDER_SIGNATURE } from '../lib/signatures.mjs'
+import { ID_PREFIX } from '../lib/models.mjs'
 
 const CATALOGUE = {
   models: {
@@ -204,6 +205,30 @@ test('the history sent back to magpie carries magpie its signature again', async
   const asked = magpie.at(-1)
   assert.equal(asked.body.contents[1].parts[0].thoughtSignature, 'REAL-SIG')
   assert.equal(asked.body.generationConfig.thinkingConfig.thinkingLevel, 'low')
+})
+
+// As agy's language server was seen to send it (2026-11-29): the stand-in comes back
+// re-encoded in standard base64, and the tool results in a "model" content.
+test('the history as the language server really sends it reaches magpie fixed', async () => {
+  const RE_ENCODED = 'skip/thought/signature/validator'
+  const id = `${ID_PREFIX}acme-gpt-6.2-sol-high`
+  const first = await post('/v1internal:streamGenerateContent?alt=sse', envelope(id))
+  assert.ok((await first.text()).includes(PLACEHOLDER_SIGNATURE), 'the language server is given the stand-in')
+  const results = [{ functionResponse: { id: 'c1', name: 'view_file', response: { output: 'x' } } }]
+  const response = await post('/v1internal:streamGenerateContent?alt=sse', envelope(id, {
+    contents: [
+      { role: 'user', parts: [{ text: 'hi' }] },
+      { role: 'model', parts: [{ text: 'Hello' }, { functionCall: { id: 'c1', name: 'view_file', args: { path: 'a' } }, thoughtSignature: RE_ENCODED }] },
+      { role: 'model', parts: results },
+    ],
+  }))
+  assert.equal(response.status, 200)
+  await response.text()
+  const asked = magpie.at(-1).body
+  assert.deepEqual(asked.contents.map(c => c.role), ['user', 'model', 'user'])
+  assert.equal(asked.contents[1].parts[1].thoughtSignature, 'REAL-SIG', "the model's own signature, put back")
+  assert.deepEqual(asked.contents[2].parts, results, 'the tool results, from the user')
+  assert.equal(JSON.stringify(asked).includes(RE_ENCODED), false, 'the re-encoded stand-in never reaches magpie')
 })
 
 test('a model without levels runs at its own default, unasked', async () => {

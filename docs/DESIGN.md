@@ -72,7 +72,7 @@ fi
 - **档位**：写进 `groupedModels`（`supportedThinkingLevels`），这样模型选择器会显示档位子菜单。默认档位取 `high`，没有 `high` 就取中间那档。
 - **排序**：magpie 条目追加到名为 Recommended 的排序（没有就用第一个排序）的第一组末尾，选择器只显示这一组。目录里没有排序时不新造，选择器这时会列出全部模型。
 - **不覆盖官方**：和官方 id 重名的 magpie 条目直接跳过。
-- **窗口**：`maxTokens` 取 magpie 报告的上下文窗口；`maxOutputTokens` 取 magpie 报告的最大输出，不超过窗口的一半。
+- **窗口**：`maxTokens` 取 magpie 报告的上下文窗口；`maxOutputTokens` 取 magpie 报告的最大输出，不超过窗口的一半。这个值既决定压缩点，也是每一轮请求的输出上限，见下文。
 - **`apiProvider`**：默认 `API_PROVIDER_OPENAI_RESPONSES_VERTEX`，原因见下文。
 
 ### 占位编号
@@ -98,16 +98,27 @@ fi
 | `GOOGLE_EVERGREEN`、`OPENAI_VERTEX`、`OPENAI_RESPONSES_VERTEX` | 不压缩 | | |
 | `OPENAI_RESPONSES_VERTEX` | | 不压缩 | 压缩（阈值 96 万） |
 
-另外两点：
+2026-11-30 又用 agy 和一个模拟模型测了 `maxOutputTokens` 的作用。窗口都声明 50 万：
+
+| 声明的 `maxOutputTokens` | 上报 30 万 | 上报 40 万 |
+| --- | --- | --- |
+| 250000 | 压缩 | |
+| 125000 | 不压缩 | 压缩 |
+
+两者的压缩点分别是 25 万和 37.5 万，和上面的规则一致；上一张表里的 96 万阈值，就是 32768 不足 4 万、按 4 万算出来的。压缩时，语言服务先向同一个模型发一个 `requestType` 为 `checkpoint` 的请求（`maxOutputTokens` 为 16384），之后的 agent 请求里只剩 1 条 content。
+
+另外三点：
 
 - 四种 `apiProvider` 下，语言服务发出的请求结构相同。
 - 语言服务以模型上报的 `usageMetadata` 为准来决定压缩，所以端点会把 magpie 返回的用量原样转回去。
+- 条目声明的 `maxOutputTokens` 也会原样成为每个 agent 请求的 `generationConfig.maxOutputTokens`。它越大，每一轮能输出的越多，压缩点也越靠前。输出和窗口一样大的模型（如 grok-4.7 的 50 万/50 万），声明的是半个窗口，所以在窗口一半处压缩，每一轮最多也能输出半个窗口。
 
 ## 生成请求
 
 - **只取 Gemini 字段**：只保留内层请求里的 Gemini 字段（`contents`、`systemInstruction`、`tools`、`toolConfig`、`generationConfig`、`safetySettings`）。Cloud Code 包装（`project`、`labels`、`sessionId`）和语言服务的请求头都不往下传。
 - **推理档位**：先去掉语言服务按目录推出来的 `thinkingConfig`。条目带档位时，改写成 `{thinkingLevel: <档位>, includeThoughts: true}`，magpie 会把它映射成对应的推理强度；没有档位的条目就按模型默认。
 - **工具参数里的整数**：Cloud Code 请求是 protobuf JSON 格式，工具参数里的 int64 字段（`maxItems`、`minLength` 等）会写成字符串。Google 能接受，OpenAI 兼容的服务商会拒绝，所以端点先把它们转成数字。
+- **工具结果来自 user**：语言服务把一轮的工具结果（`functionResponse`）放在 role 为 `model` 的 content 里（2026-11-29 用 agy 抓到的）。Gemini 的接口要求工具结果来自 user，检查角色的服务会拒绝，所以端点把它们移进一条 user content；同一条 content 里还有别的部分时拆成两条，别的部分在前（`toolResultsFromUser`，0.1.10 起）。
 - **会话粘性**：带上 `X-Magpie-Session: agy-<sessionId>`，让同一个会话尽量落在同一个账号上，保留提示缓存。
 - **发往 magpie**：请求发到 `<网关>/v1beta/models/<provider/model>:streamGenerateContent?alt=sse`，并带上这一行的 agent key，这样用量会记在这一行名下。
 - **回包**：每个分块包成 `data: {"response": <分块>}`。magpie 报错时，返回 400 `FAILED_PRECONDITION`，避免语言服务重试一个已经计费的请求。
@@ -119,6 +130,7 @@ magpie 模型在工具调用上附带的 `thoughtSignature` 只有 magpie 认得
 - **回给语言服务时**：每个工具调用的签名都换成 Google 文档里给外来历史用的占位值 `skip_thought_signature_validator`，原本没有签名的工具调用也加上，这样切到 Google 模型时 Google 能接受这段历史。真实签名存进 `signature-vault.json`。
 - **怎么找回**：每个签名存两份键，一份是工具调用的 id，一份是调用名和参数的 SHA-256。参数先按键名排序再序列化，所以语言服务改变参数里键的顺序也不影响查找。
 - **历史再发回 magpie 时**：占位值换回真实签名；找不到的直接去掉，不把占位值发给 magpie。不是占位值的签名不动。
+- **占位值的两种写法**：语言服务把签名当字节保存，发回来时用标准 base64 重新编码，占位值于是变成 `skip/thought/signature/validator`（2026-11-29 用 agy 抓到的）。所以 base64url 和标准 base64 两种写法、带不带 `=` 填充，都认作占位值（`isStandIn`），存签名和换回签名时都按它判断。0.1.9 及更早只认原样的写法：真实签名换不回去，重新编码后的占位值被原样发给了 magpie。
 - **容量**：最多 5000 条，超过 30 天的删掉。
 - 目前实测的 magpie 模型（DeepSeek、GPT）都不在工具调用上返回签名，这时只是加上占位值，发回 magpie 前再去掉。
 
