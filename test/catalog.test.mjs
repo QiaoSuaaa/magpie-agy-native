@@ -124,19 +124,18 @@ test('an entry keeps its placeholder across restarts, and moves only off one Goo
   assert.equal(moved.models['magpie-acme-gpt-6.2-sol-low'].model, first.models['magpie-acme-gpt-6.2-sol-low'].model)
 })
 
-test('PlaceholderPool takes over the bindings of the older slots.json', () => {
-  const dir = tmp()
-  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ 'magpie-acme-gpt-6.2-sol-xhigh': 1220, 'magpie-gone': 1201 }))
-  const p = new PlaceholderPool(path.join(dir, 'placeholders.json'), { legacy: path.join(dir, 'slots.json') })
-  assert.equal(p.bind(['magpie-acme-gpt-6.2-sol-xhigh']).get('magpie-acme-gpt-6.2-sol-xhigh'), 1220, 'a saved Orchestrator setting still names the same entry')
-  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'placeholders.json'), 'utf8'))
+test('PlaceholderPool keeps the number of an id not shown now, for when it comes back', () => {
+  const file = path.join(tmp(), 'placeholders.json')
+  const first = new PlaceholderPool(file).bind(['magpie-acme-gpt-6.2-sol-xhigh', 'magpie-gone'])
+  // a new id, so the file is written again while magpie-gone isn't shown
+  new PlaceholderPool(file).bind(['magpie-acme-gpt-6.2-sol-xhigh', 'magpie-other'])
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
   assert.equal(saved.v, 1)
-  assert.equal(saved.bindings['magpie-gone'].n, 1201, 'an id not shown now keeps its number for when it comes back')
-  assert.ok(![1220, 1201].includes(p.bind(['magpie-new']).get('magpie-new')))
-  // once placeholders.json exists, slots.json is not read again
-  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ 'magpie-acme-gpt-6.2-sol-xhigh': 1300 }))
-  const reopened = new PlaceholderPool(path.join(dir, 'placeholders.json'), { legacy: path.join(dir, 'slots.json') })
-  assert.equal(reopened.bind(['magpie-acme-gpt-6.2-sol-xhigh']).get('magpie-acme-gpt-6.2-sol-xhigh'), 1220)
+  assert.equal(saved.bindings['magpie-gone'].n, first.get('magpie-gone'), 'kept while it is away')
+  const back = new PlaceholderPool(file).bind(['magpie-acme-gpt-6.2-sol-xhigh', 'magpie-gone', 'magpie-new'])
+  assert.equal(back.get('magpie-gone'), first.get('magpie-gone'), 'and its own again when it comes back')
+  assert.equal(back.get('magpie-acme-gpt-6.2-sol-xhigh'), first.get('magpie-acme-gpt-6.2-sol-xhigh'), 'a saved Orchestrator setting still names the same entry')
+  assert.ok(![first.get('magpie-gone'), first.get('magpie-acme-gpt-6.2-sol-xhigh')].includes(back.get('magpie-new')))
 })
 
 test('PlaceholderPool starts each new id at a number of its own, and reuses the stalest when full', () => {

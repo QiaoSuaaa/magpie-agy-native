@@ -112,7 +112,6 @@ README 的「账号风险」写明了这一点。
 - **起点**：新条目从 id 的 FNV-1a 哈希对应的编号开始找，往后取第一个空号。这样各条目散布在整个范围里，不会挤在开头；新条目分到哪个编号，主要看它自己的 id，而不是它前面已经有多少条目。
 - **让位**：Google 的条目用上了某个编号时，占着它的 magpie 条目换一个新编号，其他条目不动。
 - **回收**：范围用满时，从这次没出现的条目里，挑最久没出现过的那个，收回它的编号。
-- **迁移**：0.1.6 及更早的版本把绑定存在 `slots.json` 里。`placeholders.json` 不存在时读一次 `slots.json`，原有绑定原样保留，之后就不再读它。
 
 ### 为什么不受 256K 上限约束
 
@@ -230,7 +229,6 @@ Antigravity 的 Orchestrator 不会另起并行的子代理，而是在同一个
 | `~/.config/magpie/agy-native/daemon.log` | 端点日志，本地时间，超过 2 MB 后轮转 |
 | `~/.config/magpie/agy-native/placeholders.json` | 条目 id 与占位枚举编号的绑定，以及每个条目最近出现的日期 |
 | `~/.config/magpie/agy-native/signature-vault.json` | 推理签名 |
-| `~/.config/magpie/agy-native/slots.json` | 0.1.6 及更早版本的编号表；迁入 `placeholders.json` 后不再使用，可以删掉 |
 | `~/.config/magpie/agy-native/control.token` | 管理接口令牌 |
 | `~/.config/magpie/agy-native/successor.lock` | 交接期间才有：等着接手的新端点的 pid 和版本 |
 | `~/.config/magpie/agy-native/backups/` | shell 配置文件首次修改前的备份（`*.before-agy-native`），以及插件新建的配置文件的标记（`*.made-by-agy-native`） |
