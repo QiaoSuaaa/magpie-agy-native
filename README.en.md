@@ -20,7 +20,7 @@ If you mind Google being able to tell your client from the stock one, this plugi
 
 ## Quick start
 
-Requirements: macOS, with Antigravity and magpie installed and magpie running. Tested with Antigravity 2.36.0, agy 1.5.20 and magpie 0.1.5070.
+Requirements: macOS, with Antigravity and magpie installed and magpie running. Tested with Antigravity 2.36.0, agy 1.5.20 and magpie 0.1.5195.
 
 1. If the built-in **Antigravity** row on magpie's **Agents** page is on, turn it off.
 2. Install the plugin. If `magpie` is not on your PATH, use `/Applications/magpie.app/Contents/MacOS/magpie`:
@@ -75,22 +75,26 @@ How it works, in detail: [docs/DESIGN.md](docs/DESIGN.md) (in Chinese).
 - **An undocumented mechanism**: the rerouting relies on `CLOUD_CODE_URL`, an environment variable Antigravity's language server honors. Google doesn't document it, and a later version may drop it. If that happens, the plugin just stops having an effect; Antigravity itself keeps working.
 - **Not together with gateway mode**: while magpie's built-in Antigravity row (gateway mode) is on, Antigravity doesn't talk to Google, so there is no Google catalogue to add to.
 - **It changes your shell profile**:
-  - When the row is turned on, the plugin writes a marked block into your login shell's profile (`~/.zshrc` for zsh). The block exports `CLOUD_CODE_URL` only while the local endpoint is up.
+  - When the row is turned on, the plugin writes a marked block into your login shell's profile (`~/.zshrc` for zsh). The block exports `CLOUD_CODE_URL` only while the local endpoint is up and its reply says it is this plugin. If another program holds the port, the block does nothing: Antigravity goes straight to Google, and your Google token isn't sent to that program.
   - Before the first change, the original file is backed up to `~/.config/magpie/agy-native/backups/`.
-  - When the row is turned off, the block is taken out.
+  - When the row is turned off, the block is taken out and the file is as it was before. A profile the plugin created is deleted once it is empty again.
+  - If you remove the plugin while its row is on, the local endpoint takes the block out itself within two minutes. If the endpoint isn't running then, delete the lines from `# >>> magpie agy-native >>>` to `# <<< magpie agy-native <<<` yourself. They can be in `~/.zshrc`, `~/.bash_profile`, `~/.bash_login`, `~/.profile` or `~/.config/fish/config.fish`. Until you do, the block does nothing, as no endpoint of this plugin answers on the port.
   - If you'd rather the plugin left your shell profile alone, set `shell` to `off` and set `CLOUD_CODE_URL` yourself.
 - **Changes take a restart**: after turning the row on or off, or changing the models it adds, restart Antigravity; for `agy`, open a new terminal.
 - **All of Antigravity's Google traffic goes through the local endpoint**: every request passes `127.0.0.1:47390`. While the row is on and magpie is running, the plugin starts the endpoint again whenever it exits. Until it is back, an Antigravity that is already running can't reach Google; restarting Antigravity connects it to Google directly.
 - **Updating the plugin** (`magpie plugin update`): the new version's endpoint starts first and takes over only once the old one has no request in flight, so a running task isn't cut off. If requests never stop for 30 minutes, the old endpoint makes way anyway, and whatever is still running then is cut off.
 - **The Orchestrator trade-off**: the configuration Google sends makes Antigravity move its flag polls to the new AICode service. That route doesn't pass the local endpoint, and a few minutes later magpie's models drop out of the Orchestrator's candidate lists. To keep them there, the plugin sets `use-aicode-mendel` to false, so flag polls stay on Cloud Code. Google can see this difference. If you don't use the Orchestrator, set `orchestrator` to `off`.
-- **Account risk**: the requests that reach Google are Antigravity's own, passed on unchanged, apart from the flag above. But when one conversation mixes models, Google sees turns its models didn't write (see [Privacy](#privacy)). So there is no guarantee your use won't be noticed or limited. Whether to use the plugin, and whether that fits the terms of service, is your call.
+- **Account risk**:
+  - The endpoint sends Antigravity's requests on to Google with its own HTTP client (`fetch` in magpie's Bun), not the language server's Go client. The bodies and the headers Antigravity sets go on as they are, but the connection is not the same: the TLS library is BoringSSL rather than Go's, it is HTTP/1.1, the headers come in another order, and two headers the language server doesn't send are added, `Accept: */*` and `Connection: keep-alive`. That is so for every request from your account, not only for the flag above.
+  - When one conversation mixes models, Google also sees turns its models didn't write (see [Privacy](#privacy)).
+  - So Google can tell this setup from the stock client, and there is no guarantee your use won't be noticed or limited. Whether to use the plugin, and whether that fits the terms of service, is your call.
 - **A limit on entries**: by default at most 120 entries are added. Also, magpie gives this row only some of its models by default; you can change that on the Agents page.
 
 ## Privacy
 
 **Requests for magpie's models** go to magpie only, and magpie sends them on to the provider you set up. They don't pass Google and don't carry your Google token. magpie's privacy redaction applies to them if you have it on.
 
-**Requests for Google's models** pass the local endpoint to Google unchanged; the endpoint doesn't log their content.
+**Requests for Google's models** pass the local endpoint to Google with their bodies unchanged (for how the connection differs, see the account risk under [Things to know](#things-to-know)); the endpoint doesn't log their content.
 
 **What still goes to Google**: both of these come from Antigravity itself, not from this plugin.
 
@@ -102,12 +106,17 @@ How it works, in detail: [docs/DESIGN.md](docs/DESIGN.md) (in Chinese).
 | Path | Contents |
 | --- | --- |
 | `~/.config/magpie/agy-native.json` | Written by magpie: on or off, the gateway address, this row's key and its model list |
-| `~/.config/magpie/agy-native/daemon.log` | The endpoint's log: which model each turn went to, how long it took and its token counts; no request headers or content |
+| `~/.config/magpie/agy-native/daemon.log` | The endpoint's log: which model each turn went to, how long it took and its token counts, and which header a refused request was refused for; no request content or tokens |
 | `~/.config/magpie/agy-native/placeholders.json` | The placeholder number of each magpie entry, so a saved model setting still names the same model after a restart |
 | `~/.config/magpie/agy-native/signature-vault.json` | The reasoning signatures magpie's models put on tool calls; at most 5000, kept for 30 days |
-| `~/.config/magpie/agy-native/backups/` | Backups of shell profiles from before their first change |
+| `~/.config/magpie/agy-native/backups/` | Backups of shell profiles from before their first change, and which profiles the plugin created |
 
-**Local only**: the endpoint listens on `127.0.0.1` only and serves only Antigravity and agy on this computer. It refuses a request whose Host isn't `127.0.0.1` or `localhost`, and one that carries `Origin` or `Sec-Fetch-Site`, as a browser's requests do, so a web page can't use magpie's models through it. Its control routes also need a local token.
+**Local only**: the endpoint listens on `127.0.0.1` only and serves only Antigravity and agy on this computer:
+- the Host has to be `127.0.0.1:<port>` or `localhost:<port>`;
+- a request that carries `Origin` or any `Sec-Fetch-*` header, as a browser's requests do, is refused;
+- a generation request also has to be `Content-Type: application/json`.
+
+So a web page can't use magpie's models through it, or reach Google through it. Its control routes also need a local token.
 
 ## License
 

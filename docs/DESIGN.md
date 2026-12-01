@@ -16,8 +16,9 @@
 | `lib/gemini.mjs` | 端点 | Cloud Code 请求与 magpie Gemini 接口之间的转换。 |
 | `lib/signatures.mjs` | 端点 | 推理签名的保管与还原。 |
 | `lib/handover.mjs` | 端点、看护进程 | 新旧端点交接时用的锁文件。 |
-| `lib/shell.mjs` | 看护进程 | shell 配置块的写入与移除。 |
+| `lib/shell.mjs` | 看护进程、端点 | shell 配置块的写入与移除。 |
 | `lib/upstream.mjs` | 端点 | 基于 `fetch` 的上游请求；在 Bun 下支持 HTTP 代理。 |
+| `lib/local.mjs` | 端点、看护进程 | 插件自己对本地端点的请求（健康检查、交接、退出），走 `node:http`。 |
 
 ## 改道
 
@@ -31,17 +32,27 @@ App 每次启动语言服务，都会读一遍登录 shell 的环境（`$SHELL -
 
 ```sh
 # >>> magpie agy-native >>>
-if command -v curl >/dev/null 2>&1 && curl -fsS -m 1 -o /dev/null http://127.0.0.1:47390/__agy-native/health 2>/dev/null; then
-  export CLOUD_CODE_URL=http://127.0.0.1:47390
+if command -v curl >/dev/null 2>&1; then
+  case "$(curl -fsS -m 1 http://127.0.0.1:47390/__agy-native/health 2>/dev/null)" in
+    *'"name":"magpie-agy-native"'*) export CLOUD_CODE_URL=http://127.0.0.1:47390 ;;
+  esac
 fi
 # <<< magpie agy-native <<<
 ```
 
-这一段只在端点在线时才导出变量；端点不在时，Antigravity 直连 Google。`shell: "app"` 会额外加上 `ANTIGRAVITY_RESOLVING_ENVIRONMENT` 判断，只对 App 生效。
+- **只认本插件的端点**：健康检查的回复里要有 `"name":"magpie-agy-native"` 才导出变量。端点不在时，Antigravity 直连 Google。端口上换成了别的程序（比如对任何路径都回 200 的网页开发服务器）时也一样，否则 Antigravity 会把 Google 令牌发给它（0.1.11 起；之前只看状态码是不是 2xx）。
+- **不用管道**：sh 里用 `case` 匹配回复，不用 `curl | grep`。配置文件里开了 `pipefail` 时，grep 匹配完就退出，curl 可能因此报错，整条管道就算失败。fish 没有 pipefail，用的是 `curl … | grep -q`。
+- **只对 App 生效**：`shell: "app"` 会额外加上 `ANTIGRAVITY_RESOLVING_ENVIRONMENT` 判断。
+- **写入与移除**（0.1.11 起），目标是移除后文件逐字节恢复原样：
+  - 写入时，配置块接在原文件末尾，中间只补一个换行。原文件以换行结尾，块前就空一行；不以换行结尾，这个换行用来结束最后一行。原文件末尾的空行不动。
+  - 移除时，删掉配置块和它前面那个换行。块后面还有别人追加的内容时，只有块前是空行才删这个换行，免得把两行接成一行。
+  - 更新时，原地替换旧块，不挪到文件末尾。
+  - 配置文件原本不存在、是插件新建的，会在 `backups/` 里留一个 `<文件名>.<目录名>.made-by-agy-native` 标记。移除后文件为空，就连文件和标记一起删掉。这对 bash 尤其重要：一个空的 `.bash_profile` 会让 bash 不再读 `.profile`。
+  - 0.1.10 及更早写入时把原文件末尾的换行统一成了一个，这部分已经无法还原；移除它们写的块，结果和以前一样。
 
 ## 端点：透传和三处改写
 
-端点只监听 127.0.0.1。请求一律原样转发给 `https://daily-cloudcode-pa.googleapis.com`（请求头里的 Google 令牌也照样带上），只有三处例外：
+端点只监听 127.0.0.1。请求体一律原样转发给 `https://daily-cloudcode-pa.googleapis.com`（请求头里的 Google 令牌也照样带上），只有三处例外：
 
 1. **`v1internal:fetchAvailableModels`**：在 Google 返回的目录里追加 magpie 的条目（见[模型条目](#模型条目)）。
 2. **`v1internal:listExperiments`**：改写其中两个实验开关（见 [Orchestrator](#orchestrator)）。
@@ -49,21 +60,38 @@ fi
 
 日志里，发往 Google 的每个生成请求只记录请求类型和模型 id，不记录内容。
 
+### Google 看到的连接
+
+请求体不变，但请求是端点用自己的 `fetch`（`lib/upstream.mjs`）重新发出的，所以 Google 看到的客户端不是语言服务自己的 Go 客户端。2026-12-01 把语言服务那组请求头经 `lib/upstream.mjs` 转发到本地测得：
+
+- magpie 自带的 Bun 1.4.5（实际运行环境）：走 HTTP/1.1；按自己的顺序重排请求头；补上语言服务不发的 `Accept: */*` 和 `Connection: keep-alive`；`Accept-Encoding` 保留语言服务的 `gzip`。
+- TLS 由 Bun 的 BoringSSL 完成，不是 Go 的 `crypto/tls`，TLS 指纹也就不同。
+- 用 Node 24 手动运行时（`node daemon.mjs`），fetch 还会加上 `accept-language: *` 和 `sec-fetch-mode: cors`。
+
+README 的「账号风险」写明了这一点。
+
 ### 只服务本机的 Antigravity
 
-网页也能访问 127.0.0.1。如果不设防，打开一个专门针对这个端口的网页，就能借端点调用 magpie 的模型，消耗你的额度。所以 0.1.9 起，端点先看请求是谁发的（`callerRefusal`），下面三种一律回 403：
+网页也能访问 127.0.0.1。如果不设防，打开一个专门针对这个端口的网页，就能借端点调用 magpie 的模型，消耗你的额度。所以端点先看请求是谁发的（`callerRefusal`，0.1.9 起，0.1.11 收紧），下面几种一律回 403，什么也不转发：
 
-- **Host 的主机名不是 `127.0.0.1`、`localhost` 或 `[::1]`**：用 DNS 重绑定把自己的域名指到 127.0.0.1 的网页，发来的 Host 是它自己的域名。
-- **带 `Origin`**：浏览器发的每个 POST 都带。
-- **带 `Sec-Fetch-Site`**：Chrome、Firefox、Safari 给每个请求都加。
+- **Host 不是 `127.0.0.1:<端口>` 或 `localhost:<端口>`**：用 DNS 重绑定把自己的域名指到 127.0.0.1 的网页，发来的 Host 是它自己的域名。端口取端点实际监听的端口。`[::1]`、`*.localhost`、不带端口的 Host 都不认。
+- **带 `Origin`**（包括 `null`）：浏览器发的每个 POST 都带。
+- **带任何 `Sec-Fetch-*` 头**：Chrome、Firefox、Safari 给发往本机的每个请求都加。
+- **生成请求不是 `Content-Type: application/json`**：浏览器不经预检能发出的 POST，只有 `text/plain`、表单和不带类型这几种。
 
-`Sec-Fetch-Mode` 不作为依据，因为 Node 的 fetch 自己就会加上它。同一种来源被拒，日志只记一行。管理接口的令牌改用 `timingSafeEqual` 比较。
+同一种来源被拒，日志只记一行，写明是因为哪个头。管理接口的令牌用 `timingSafeEqual` 比较。
 
-这几条规则的依据，是 2026-11-29 的实测：
+插件自己对端点的请求（看护进程的健康检查和交接，新端点查看谁占着端口）走 `node:http`（`lib/local.mjs`）。它只带 Host 和 Connection。Node 的 fetch 会自己加上 `Sec-Fetch-Mode`，所以不能用它；0.1.9 和 0.1.10 因此没有拒绝这个头，0.1.11 换掉 fetch 后才把它加上。测试里也用 `node:http` 发请求（`test/request.mjs`）。
 
-- agy 1.5.20 经一个记录端口发出 9 个请求（`loadCodeAssist`、`fetchAvailableModels`、`listExperiments` 等）。它们只带 host、user-agent、content-length、authorization、content-type、accept-encoding 这几个头，host 取自 `CLOUD_CODE_URL`，也就是 `127.0.0.1:端口`。
-- Node 24 和 Bun 1.4.5 的 fetch 都不带 `Origin`。
+这几条规则的依据：
+
+- 2026-12-01，agy 1.5.20 经一个记录端口发出 8 类共 22 个请求，包括 `streamGenerateContent`。每个都只带 Host、User-Agent、Content-Length、Authorization、Content-Type、Accept-Encoding 六个头，走 HTTP/1.1。Host 取自 `CLOUD_CODE_URL`，也就是 `127.0.0.1:端口`；Content-Type 都是 `application/json`。没有 `Origin`，没有 `Sec-Fetch-*`，也没有 `Accept`。2026-11-29 的 9 个请求也是这样。
+- 桌面版 2.36.0 的语言服务，环境里是 `CLOUD_CODE_URL=http://127.0.0.1:47390`。从 0.1.9 上线（2026-11-29 21:04）到 2026-12-01 上午，端点服务了它和 agy 的 93 个 Google 回合、136 个 magpie 回合，没有拒绝过一个请求。
+- 两个二进制里都有 `Sec-Fetch-Mode`、`Sec-Fetch-Site` 字符串（在 Go 的字符串表里），看不出是否用于发请求，所以以实测为准。
 - Antigravity 里只有语言服务器和两个 Helper 进程的环境里有 `CLOUD_CODE_URL`。观察期间，连到端点的只有语言服务器和插件自己。
+- magpie 自己的网关在 c431225a 里也把 `Origin`、`Sec-Fetch-Site`/`Sec-Fetch-Mode` 当作浏览器的标志。
+
+`test/callers.test.mjs` 把每种情况都经真实端点发一遍，只用 `createProxy`，所以可以原样拿去测旧版本：在 0.1.8 上，11 个拒绝用例全部失败；在 0.1.10 上，端口、`[::1]`、`Sec-Fetch-Mode`、`Sec-Fetch-Dest` 和 Content-Type 这 5 个失败。
 
 ## 模型条目
 
@@ -190,6 +218,7 @@ Antigravity 的 Orchestrator 不会另起并行的子代理，而是在同一个
   - 版本比自己新的端点不动，避免还没重启的旧宿主把它降级。
   - 0.1.8 之前的端点不会交接。看护进程对它们仍用 `/__agy-native/exit` 让它立即退出，再启动新的。
 - **退出**：这一行关掉后，端点空闲满 10 分钟会自行退出。之前已经启动的语言服务还在用它时，它会继续服务。
+- **端点自己删配置块**（0.1.11 起）：端点每分钟看一次这一行。连续两次看到它关着，或者因此退出时，就把指向自己端口的配置块从各个 shell 配置文件里删掉。平时看护进程在这一行关掉时就删了，这里是兜底：`magpie plugin remove` 先关掉这一行、再删插件，如果插件宿主在看护进程动手前重启，就只剩端点能删。端点只删指向自己端口的块，所以另一个端口上的测试端点不会动真实的配置。
 - **热加载**：magpie 会热加载本地文件夹插件。只改代码时，宿主会重新加载看护进程，但端点不会重启；版本号变了才会换端点。所以修改端点代码后，要提升 `package.json` 里的版本号。
 
 ## 文件
@@ -204,17 +233,17 @@ Antigravity 的 Orchestrator 不会另起并行的子代理，而是在同一个
 | `~/.config/magpie/agy-native/slots.json` | 0.1.6 及更早版本的编号表；迁入 `placeholders.json` 后不再使用，可以删掉 |
 | `~/.config/magpie/agy-native/control.token` | 管理接口令牌 |
 | `~/.config/magpie/agy-native/successor.lock` | 交接期间才有：等着接手的新端点的 pid 和版本 |
-| `~/.config/magpie/agy-native/backups/` | shell 配置文件首次修改前的备份 |
+| `~/.config/magpie/agy-native/backups/` | shell 配置文件首次修改前的备份（`*.before-agy-native`），以及插件新建的配置文件的标记（`*.made-by-agy-native`） |
 
 ## 开发
 
 ```sh
 npm test                                         # node --test
-~/.cache/magpie/bun/1.4.5/magpie-bun test test/  # 用 magpie 自带的 Bun 跑同一套测试
+~/.cache/magpie/bun/1.4.5/magpie-bun test ./test/  # 用 magpie 自带的 Bun 跑同一套测试（写 test/ 会连子项目的测试一起跑）
 AGY_NATIVE_ECHO=1 node daemon.mjs                # 手动运行端点，日志同时输出到终端
 ```
 
-- `AGY_NATIVE_STATE`、`AGY_NATIVE_DATA`、`AGY_NATIVE_PORT` 可以把端点的文件和端口改到别处。
+- `AGY_NATIVE_STATE`、`AGY_NATIVE_DATA`、`AGY_NATIVE_PORT` 可以把端点的文件和端口改到别处；`AGY_NATIVE_CHECK_MS` 缩短端点检查这一行开关的间隔（默认 1 分钟），供测试用。
 - 测试里用本地起的假 Google 和假 magpie 跑完整链路，不连外网。
 - 对着真实的语言服务验收时，在另一个端口起一个测试端点，再用 `CLOUD_CODE_URL=http://127.0.0.1:<端口> agy models` 看目录。agy 现在把登录信息存在钥匙串里，而钥匙串的查找路径跟着 `HOME` 走，所以不能换一个临时 `HOME` 来隔离 agy。
 - 生成请求可以不经过语言服务，直接向测试端点 POST `v1internal:streamGenerateContent?alt=sse`：magpie 的条目不需要 Google 令牌。
