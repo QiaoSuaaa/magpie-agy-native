@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { agent, connect } from '../agent.js'
 import * as entry from '../index.mjs'
-import { VERSION, localStamp } from '../lib/paths.mjs'
+import { VERSION, localStamp, optionsOf } from '../lib/paths.mjs'
 
 const read = file => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
 
@@ -58,4 +58,15 @@ test("the plugin's icon is icon.svg, in the form magpie takes", () => {
 
 test('the log is stamped in local time', () => {
   assert.equal(localStamp(new Date(2026, 10, 29, 15, 7, 3, 9)), '2026-11-29 15:07:03.009')
+})
+
+test('package.json default options agree with optionsOf (shell off, agy-cli excluded)', () => {
+  const pkg = JSON.parse(read('package.json'))
+  const defaults = optionsOf()
+  assert.equal(defaults.shell, 'off')
+  assert.deepEqual(defaults.excludeProviders, ['agy-cli'])
+  assert.equal(pkg.magpie.options.shell, defaults.shell)
+  assert.deepEqual(pkg.magpie.options.excludeProviders, defaults.excludeProviders)
+  assert.deepEqual(optionsOf({ excludeProviders: [] }).excludeProviders, [])
+  assert.deepEqual(optionsOf({ excludeProviders: [' AGY-CLI ', 'trae-cn', 'agy-cli'] }).excludeProviders, ['agy-cli', 'trae-cn'])
 })

@@ -67,6 +67,18 @@ test('groupsFor gives colliding models distinct, stable ids', () => {
   assert.equal(slugOf('Acme/GPT 6.2_Sol'), 'acme-gpt-6.2-sol')
 })
 
+test('groupsFor skips providers named in excludeProviders (loop guard)', () => {
+  const input = [
+    { id: 'agy-cli/gemini-4-neon', name: 'Gemini 4 Neon', context: 1000000, efforts: ['high'] },
+    { id: 'AGY-CLI/claude-opus-5-5', name: 'Claude Opus 5.5', context: 200000, efforts: ['high'] },
+    { id: 'workbuddy/glm-5.4', name: 'GLM-5.4', context: 200000, efforts: ['high'] },
+  ]
+  const filtered = groupsFor(input, { excludeProviders: ['agy-cli'] })
+  assert.deepEqual(filtered.map(f => f.ref), ['workbuddy/glm-5.4'])
+  const all = groupsFor(input, { excludeProviders: [] })
+  assert.equal(all.length, 3)
+})
+
 test('resolveVariant maps an entry back to the magpie model and level', () => {
   const families = groupsFor(MODELS)
   const sol = resolveVariant('magpie-acme-gpt-6.2-sol-high', families)

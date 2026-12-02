@@ -4,7 +4,7 @@
   "description": "magpie plugin: magpie's models in Antigravity's own model list (desktop app and agy CLI), beside Google's, with Google's sign-in kept",
   "type": "module",
   "main": "./index.mjs",
-  "files": ["index.mjs", "agent.js", "daemon.mjs", "icon.svg", "lib/", "docs/", "README.md", "README.en.md", "NOTICE.md", "LICENSE"],
+  "files": ["index.mjs", "agent.js", "daemon.mjs", "launch-windows.mjs", "launch-windows.cmd", "icon.svg", "lib/", "docs/", "README.md", "README.en.md", "NOTICE.md", "LICENSE"],
   "keywords": [
     "magpie",
     "magpie-agent",
@@ -35,9 +35,10 @@
     },
     "options": {
       "port": 47390,
-      "shell": "all",
+      "shell": "off",
       "maxEntries": 120,
       "orchestrator": "both",
+      "excludeProviders": ["agy-cli"],
       "upstream": "https://daily-cloudcode-pa.googleapis.com",
       "proxy": ""
     }

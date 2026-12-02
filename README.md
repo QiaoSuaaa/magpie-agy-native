@@ -63,6 +63,7 @@ tail -f ~/.config/magpie/agy-native/daemon.log
 | `shell` | `off` | `off`（默认）：不改任何 shell 配置，终端里的 `agy` 照常直连 Google；`all`：所有交互式 shell 都导出 `CLOUD_CODE_URL`，终端里的 `agy` 也会追加模型；`app`：只对 Antigravity App 生效。 |
 | `maxEntries` | `120` | 最多注入多少个条目，每个推理档位算一个。 |
 | `orchestrator` | `both` | magpie 模型在 Orchestrator 里能担任的角色：`both`（编排和执行）、`executors`（只执行）、`off`（都不行，同时也不再保持开关刷新走 Cloud Code，见下文）。 |
+| `excludeProviders` | `["agy-cli"]` | 注入模型时自动跳过的服务商前缀，默认排除 `agy-cli`（本机 `agy` 登录提供的模型，避免绕回自己形成回环）。设为 `[]` 可关闭过滤。 |
 | `upstream` | `https://daily-cloudcode-pa.googleapis.com` | Google Cloud Code 的地址。 |
 | `proxy` | 空 | 连接 Google 时用的 HTTP 代理；留空则使用 `HTTPS_PROXY`。 |
 | `apiProvider` | `API_PROVIDER_OPENAI_RESPONSES_VERTEX` | 注入条目声明的 apiProvider。改成 Google 系的值，会重新受 256K 上限约束。 |
@@ -74,7 +75,7 @@ tail -f ~/.config/magpie/agy-native/daemon.log
 - **平台**：只在 macOS（Apple Silicon）上做过完整验收。Linux 走的是同一条路径，但还没验收。
 - **Windows**：这一版只对终端里的 `agy` 生效，对桌面 App 不生效。`agy` 需要登录 shell 是 bash、zsh 或 fish，比如装了 Git Bash 并且 `SHELL` 指向它的机器。
   - **终端里的 `agy`：已验证**（Windows 10，`SHELL=E:\Git\bin\bash.exe`，agy 1.5.21）：`agy models` 里 Google 的条目原样保留、magpie 的条目追加在后；本地端点能启动；配置块写进 `~/.bash_profile`，登录 shell 据此解析出 `CLOUD_CODE_URL`；端点不在线时解析为空；关掉这一行后文件恢复原样。
-  - **桌面 App：不生效。** App 解析环境时先判断平台，Windows 上直接跳过登录 shell 这一步，只用它启动时从父进程继承的环境（Antigravity IDE 1.107.0 的 `resolveShellEnv`）。所以配置块对它没有作用。要让桌面 App 也用上，需要另一种传入方式（比如在启动 App 前把 `CLOUD_CODE_URL` 放进它的环境），这一版没有做。
+  - **桌面 App：需通过启动器启动（端到端未实测）。** App 解析环境时先判断平台，Windows 上直接跳过登录 shell 这一步，只用它启动时从父进程继承的环境（Antigravity IDE 1.107.0 的 `resolveShellEnv`），所以 shell 配置块对它没有作用。仓库提供了 `launch-windows.mjs` / `launch-windows.cmd` 启动器（同时支持 `Antigravity` 和 `Antigravity IDE`）：启动前先检查本地端点健康，在线才传入 `CLOUD_CODE_URL`，不在线则清除残留的 `CLOUD_CODE_URL` 按原样直连 Google。运行 `node launch-windows.mjs --shortcut` 可在桌面为已安装的客户端生成快捷方式（也可用 `--app antigravity` 或 `--app ide` 指定）。桌面 App 带着 `CLOUD_CODE_URL` 启动后模型选择器是否实际显示 magpie 模型，尚未在真实图形界面中端到端验证。
   - **登录 shell 是 PowerShell 的机器不生效**：插件只写 sh 和 fish 的配置文件。这种机器上配置块无处可写，`agy` 照常直连 Google，不会多出 magpie 的模型。
   - **不写注册表**：插件的配置块每次启动都先做健康检查，端点不在就什么都不导出。用户环境变量（`HKCU\Environment`）没有这层检查，所以插件不往那里写。
 - **依赖未公开的机制**：改道靠的是 Antigravity 语言服务认的环境变量 `CLOUD_CODE_URL`。Google 没有公开这个变量，新版本可能会去掉。去掉之后，插件只是不再生效，Antigravity 本身照常可用。
