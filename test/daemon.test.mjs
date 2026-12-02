@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import net from 'node:net'
+import http from 'node:http'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { blockFor, withBlock } from '../lib/shell.mjs'
@@ -72,8 +73,12 @@ test('with magpie gone and nothing using it, the endpoint takes its block out an
   const state = path.join(home, 'agy-native.json')
   fs.mkdirSync(data)
   fs.writeFileSync(state, JSON.stringify({ enabled: true, gatewayUrl: 'http://127.0.0.1:9', gatewayKey: 'k', models: [] }))
+  // Google: answers at once, or, for a long generation, after 1.5 seconds
+  const google = http.createServer((req, res) => setTimeout(() => res.end('{}'), req.url.includes('Generate') ? 1500 : 0))
+  await new Promise(resolve => google.listen(0, '127.0.0.1', resolve))
+  t.after(() => google.close())
   const port = await freePort()
-  fs.writeFileSync(path.join(data, 'options.json'), JSON.stringify({ port, upstream: 'http://127.0.0.1:9' }))
+  fs.writeFileSync(path.join(data, 'options.json'), JSON.stringify({ port, upstream: `http://127.0.0.1:${google.address().port}` }))
   const zshrc = path.join(home, '.zshrc')
   fs.writeFileSync(zshrc, withBlock('# mine\n', blockFor('sh', port)))
 
@@ -98,9 +103,15 @@ test('with magpie gone and nothing using it, the endpoint takes its block out an
   // magpie's plugin host checks on it
   await keep(1000, '/__agy-native/health', { 'x-agy-native-supervisor': '1' })
   assert.equal((await health())?.pid, child.pid, 'magpie’s checks keep it')
-  // magpie gone, a language server still using it (Google, unreachable here, answers 502)
+  // magpie gone, a language server still using it
   await keep(1000, '/v1internal:loadCodeAssist')
   assert.equal((await health())?.pid, child.pid, 'requests keep it')
+  // and a request in flight for longer than it waits
+  const long = await request(`http://127.0.0.1:${port}/v1internal:streamGenerateContent?alt=sse`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'gemini-3-flash', request: { contents: [] } }),
+  })
+  assert.equal(long?.status, 200)
+  assert.equal((await health())?.pid, child.pid, 'a request in flight keeps it')
   assert.match(fs.readFileSync(zshrc, 'utf8'), /CLOUD_CODE_URL/)
 
   // nothing but the shell block's own checks, which don't count

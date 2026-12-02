@@ -192,14 +192,15 @@ const minutes = n => `${Math.round(n / 60000)} min`
 // again once magpie is back. But once magpie has gone and nothing has used the endpoint
 // for half an hour, Antigravity is closed as well: it goes, and takes the block (on
 // Windows, the variable) out, so what starts next talks to Google directly. magpie
-// puts both back when it starts again.
+// puts both back when it starts again. A request still in flight (a long generation)
+// keeps it.
 let offChecks = 0
 setInterval(() => {
   const idle = Date.now() - Math.max(proxy.stats.lastRequest, proxy.stats.started)
   if (connected(readJSON(file, {}))) {
     offChecks = 0
     const gone = Date.now() - proxy.stats.lastSupervisor
-    if (!handingOver && gone > GONE_MS && idle > RETIRE_MS) {
+    if (!handingOver && proxy.inFlight === 0 && gone > GONE_MS && idle > RETIRE_MS) {
       // stop() takes the variable out on Windows
       takeOutOfProfiles('magpie gone, and the endpoint idle')
       stop(`magpie gone for ${minutes(gone)}, and nothing used the endpoint for ${minutes(idle)}`)
