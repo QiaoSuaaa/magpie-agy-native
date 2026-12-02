@@ -69,9 +69,40 @@ test('syncWindowsEnvironment preserves a prior value across port changes and res
   assert.match(portMsg, /http:\/\/127\.0\.0\.1:47395/)
   assert.equal(store.value, 'http://127.0.0.1:47395')
 
-  const offMsg = await syncWindowsEnvironment({ enabled: false, port: 47395, dir, platform: 'win32', env: {}, store })
+  const offMsg = await syncWindowsEnvironment({ enabled: false, port: 47395, dir, platform: 'win32', env: {}, store, isReachable: async () => true })
   assert.match(offMsg, /restored.*6846/)
   assert.equal(store.value, 'http://127.0.0.1:6846')
+})
+
+test('syncWindowsEnvironment removes CLOUD_CODE_URL instead of restoring an unreachable local endpoint', async () => {
+  const dir = tmp()
+  const store = memoryStore('http://127.0.0.1:6846')
+
+  await syncWindowsEnvironment({ enabled: true, port: 47390, dir, platform: 'win32', env: {}, store })
+  assert.equal(store.value, 'http://127.0.0.1:47390')
+
+  const offMsg = await syncWindowsEnvironment({ enabled: false, port: 47390, dir, platform: 'win32', env: {}, store, isReachable: async () => false })
+  assert.match(offMsg, /removed.*not reachable/)
+  assert.equal(store.value, undefined)
+  assert.equal(fs.existsSync(path.join(dir, 'windows-env.json')), false)
+
+  // Non-loopback prior URL is restored directly without probing
+  const dir2 = tmp()
+  const store2 = memoryStore('https://custom.example.com')
+  let probed = false
+  await syncWindowsEnvironment({ enabled: true, port: 47390, dir: dir2, platform: 'win32', env: {}, store: store2 })
+  const offMsg2 = await syncWindowsEnvironment({
+    enabled: false,
+    port: 47390,
+    dir: dir2,
+    platform: 'win32',
+    env: {},
+    store: store2,
+    isReachable: async () => { probed = true; return false },
+  })
+  assert.match(offMsg2, /restored.*custom\.example\.com/)
+  assert.equal(store2.value, 'https://custom.example.com')
+  assert.equal(probed, false)
 })
 
 test('syncWindowsEnvironment leaves the variable alone if the user changed it or never enabled the plugin', async () => {
