@@ -47,7 +47,9 @@ test('the row switched on starts the endpoint and the block; switched off takes 
   const env = { PATH: process.env.PATH, HOME: home, AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data }
   const logs = []
   const supervisor = startSupervisor({
-    options: { port, upstream: 'http://127.0.0.1:9' }, env, home, loginShell: '/bin/zsh',
+    // "all" by name: the block is what this test is about, and not the default
+    // (optionsOf leaves shell profiles alone unless asked).
+    options: { port, upstream: 'http://127.0.0.1:9', shell: 'all' }, env, home, loginShell: '/bin/zsh',
     execPath: process.execPath, checkEvery: 200, log: (level, message) => logs.push(`${level} ${message}`),
   })
   t.after(() => {
@@ -108,4 +110,43 @@ test('options changed: the endpoint hands over to a new one instead of being sto
   assert.match(next.optionsKey, /"maxEntries":50/)
   assert.ok(logs.some(line => line.includes('updating the endpoint') && line.includes('options changed')), logs.join('\n'))
   assert.ok(!logs.some(line => line.includes('restarting the endpoint')), logs.join('\n'))
+})
+
+// The default: a shell profile is not written unless "shell" asks for it, so agy
+// in a terminal, which takes the environment of the shell it is started from,
+// goes on to Google as before. The endpoint runs all the same, for what reaches
+// it another way (CLOUD_CODE_URL set by hand, or by a launcher).
+test('by default no shell profile is written, and agy is left alone', async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-home-'))
+  const zshrc = path.join(home, '.zshrc')
+  fs.writeFileSync(zshrc, '# mine\n')
+  const state = path.join(home, '.config', 'magpie', 'agy-native.json')
+  const data = path.join(home, '.config', 'magpie', 'agy-native')
+  fs.mkdirSync(path.dirname(state), { recursive: true })
+  fs.writeFileSync(state, JSON.stringify({ enabled: true, gatewayUrl: 'http://127.0.0.1:9', gatewayKey: 'k', models: [{ id: 'a/b', name: 'B' }] }))
+  const port = await freePort()
+  const env = { PATH: process.env.PATH, HOME: home, USERPROFILE: home, AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data }
+  const logs = []
+  const supervisor = startSupervisor({
+    options: { port, upstream: 'http://127.0.0.1:9' }, env, home, loginShell: '/bin/zsh',
+    execPath: process.execPath, checkEvery: 200, log: (level, message) => logs.push(`${level} ${message}`),
+  })
+  t.after(() => {
+    supervisor.stop()
+    try {
+      process.kill(Number(fs.readFileSync(path.join(data, 'daemon.pid'), 'utf8')))
+    } catch {}
+  })
+
+  const up = await waitFor(() => health(port))
+  assert.equal(up.connected, true, 'the endpoint runs all the same')
+  assert.match(up.optionsKey, /"shell":"off"/)
+  // long enough for a check to have found the row on, and for one more
+  await new Promise(r => setTimeout(r, 900))
+  assert.equal(fs.readFileSync(zshrc, 'utf8'), '# mine\n', 'the profile that is there is not touched')
+  for (const name of ['.bash_profile', '.bash_login', '.profile', '.bashrc']) {
+    assert.equal(fs.existsSync(path.join(home, name)), false, `${name} is not made`)
+  }
+  assert.ok(!fs.existsSync(path.join(data, 'backups')), 'nothing is backed up, as nothing is changed')
+  assert.ok(!logs.some(line => line.includes('CLOUD_CODE_URL block written')), logs.join('\n'))
 })

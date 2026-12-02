@@ -60,7 +60,7 @@ Set them with `magpie plugin options magpie-agy-native '{…}'`, or with Options
 | Option | Default | Description |
 | --- | --- | --- |
 | `port` | `47390` | Port of the local endpoint, which listens on 127.0.0.1 only. |
-| `shell` | `all` | `all`: every interactive shell exports `CLOUD_CODE_URL`, so `agy` in a terminal gets the models too; `app`: the Antigravity app only; `off`: shell profiles are left alone and you set `CLOUD_CODE_URL` yourself. |
+| `shell` | `off` | `off` (the default): no shell profile is changed, and `agy` in a terminal goes to Google as before; `all`: every interactive shell exports `CLOUD_CODE_URL`, so `agy` in a terminal gets the models too; `app`: the Antigravity app only. |
 | `maxEntries` | `120` | The most entries to add; each reasoning level counts as one. |
 | `orchestrator` | `both` | The Orchestrator roles magpie models can take: `both` (orchestrator and executor), `executors` (executor only), or `off` (neither; flag polls are then no longer kept on Cloud Code, see below). |
 | `upstream` | `https://daily-cloudcode-pa.googleapis.com` | Google's Cloud Code address. |
@@ -79,12 +79,12 @@ How it works, in detail: [docs/DESIGN.md](docs/DESIGN.md) (in Chinese).
   - **The registry is left alone**: the plugin's block makes a health check at every start and exports nothing when the endpoint is down. The user environment (`HKCU\Environment`) has no such check, so the plugin writes nothing there.
 - **An undocumented mechanism**: the rerouting relies on `CLOUD_CODE_URL`, an environment variable Antigravity's language server honors. Google doesn't document it, and a later version may drop it. If that happens, the plugin just stops having an effect; Antigravity itself keeps working.
 - **Not together with gateway mode**: while magpie's built-in Antigravity row (gateway mode) is on, Antigravity doesn't talk to Google, so there is no Google catalogue to add to.
-- **It changes your shell profile**:
-  - When the row is turned on, the plugin writes a marked block into your login shell's profile (`~/.zshrc` for zsh). The block exports `CLOUD_CODE_URL` only while the local endpoint is up and its reply says it is this plugin. If another program holds the port, the block does nothing: Antigravity goes straight to Google, and your Google token isn't sent to that program.
+- **It changes your shell profile** (not by default: `shell` is `off` unless you set it to `all` or `app`, and the following applies only then):
+  - With `shell` set to `all` or `app` and the row turned on, the plugin writes a marked block into your login shell's profile (`~/.zshrc` for zsh). The block exports `CLOUD_CODE_URL` only while the local endpoint is up and its reply says it is this plugin. If another program holds the port, the block does nothing: Antigravity goes straight to Google, and your Google token isn't sent to that program.
   - Before the first change, the original file is backed up to `~/.config/magpie/agy-native/backups/`.
   - When the row is turned off, the block is taken out and the file is as it was before. A profile the plugin created is deleted once it is empty again.
   - If you remove the plugin while its row is on, the local endpoint takes the block out itself within two minutes. If the endpoint isn't running then, delete the lines from `# >>> magpie agy-native >>>` to `# <<< magpie agy-native <<<` yourself. They can be in `~/.zshrc`, `~/.bash_profile`, `~/.bash_login`, `~/.profile` or `~/.config/fish/config.fish`. Until you do, the block does nothing, as no endpoint of this plugin answers on the port.
-  - If you'd rather the plugin left your shell profile alone, set `shell` to `off` and set `CLOUD_CODE_URL` yourself.
+  - `shell` is `off` by default: the plugin leaves the shell profiles alone and `agy` is not affected. The local endpoint runs all the same; to have Antigravity use it, set `CLOUD_CODE_URL` to `http://127.0.0.1:47390` yourself.
 - **Changes take a restart**: after turning the row on or off, or changing the models it adds, restart Antigravity; for `agy`, open a new terminal.
 - **All of Antigravity's Google traffic goes through the local endpoint**: every request passes `127.0.0.1:47390`. While the row is on and magpie is running, the plugin starts the endpoint again whenever it exits. Until it is back, an Antigravity that is already running can't reach Google; restarting Antigravity connects it to Google directly.
 - **Updating the plugin** (`magpie plugin update`): the new version's endpoint starts first and takes over only once the old one has no request in flight, so a running task isn't cut off. If requests never stop for 30 minutes, the old endpoint makes way anyway, and whatever is still running then is cut off.

@@ -60,7 +60,7 @@ tail -f ~/.config/magpie/agy-native/daemon.log
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
 | `port` | `47390` | 本地端点的端口，只监听 127.0.0.1。 |
-| `shell` | `all` | `all`：所有交互式 shell 都导出 `CLOUD_CODE_URL`，终端里的 `agy` 也会追加模型；`app`：只对 Antigravity App 生效；`off`：不改 shell 配置，由你自己设置 `CLOUD_CODE_URL`。 |
+| `shell` | `off` | `off`（默认）：不改任何 shell 配置，终端里的 `agy` 照常直连 Google；`all`：所有交互式 shell 都导出 `CLOUD_CODE_URL`，终端里的 `agy` 也会追加模型；`app`：只对 Antigravity App 生效。 |
 | `maxEntries` | `120` | 最多注入多少个条目，每个推理档位算一个。 |
 | `orchestrator` | `both` | magpie 模型在 Orchestrator 里能担任的角色：`both`（编排和执行）、`executors`（只执行）、`off`（都不行，同时也不再保持开关刷新走 Cloud Code，见下文）。 |
 | `upstream` | `https://daily-cloudcode-pa.googleapis.com` | Google Cloud Code 的地址。 |
@@ -79,12 +79,12 @@ tail -f ~/.config/magpie/agy-native/daemon.log
   - **不写注册表**：插件的配置块每次启动都先做健康检查，端点不在就什么都不导出。用户环境变量（`HKCU\Environment`）没有这层检查，所以插件不往那里写。
 - **依赖未公开的机制**：改道靠的是 Antigravity 语言服务认的环境变量 `CLOUD_CODE_URL`。Google 没有公开这个变量，新版本可能会去掉。去掉之后，插件只是不再生效，Antigravity 本身照常可用。
 - **与网关模式互斥**：magpie 内置的 Antigravity 那一行（网关模式）开着时，Antigravity 不连 Google，插件也就无从追加。
-- **会改 shell 配置**：
-  - 打开这一行时，插件会在登录 shell 的配置文件（zsh 是 `~/.zshrc`）里写入一段带标记的代码。这段代码只在本地端点在线、并且回复表明自己是本插件时，才导出 `CLOUD_CODE_URL`。端口上换成了别的程序，它什么也不做，Antigravity 照常直连 Google，你的 Google 令牌不会发给那个程序。
+- **会改 shell 配置**（默认不会：`shell` 的默认值是 `off`，设为 `all` 或 `app` 后才有下面这些）：
+  - 设为 `all` 或 `app` 并打开这一行时，插件会在登录 shell 的配置文件（zsh 是 `~/.zshrc`）里写入一段带标记的代码。这段代码只在本地端点在线、并且回复表明自己是本插件时，才导出 `CLOUD_CODE_URL`。端口上换成了别的程序，它什么也不做，Antigravity 照常直连 Google，你的 Google 令牌不会发给那个程序。
   - 第一次修改前，原文件会备份到 `~/.config/magpie/agy-native/backups/`。
   - 关掉这一行时，这段代码会被删掉，文件恢复成写入前的样子。配置文件如果是插件新建的，删完变空后整个文件也会删掉。
   - 在这一行开着时直接删除插件，本地端点会在两分钟内自己删掉这段代码。如果那时端点没在运行，请手动删掉 `# >>> magpie agy-native >>>` 到 `# <<< magpie agy-native <<<` 这两行及其之间的内容，它可能在 `~/.zshrc`、`~/.bash_profile`、`~/.bash_login`、`~/.profile` 或 `~/.config/fish/config.fish` 里。删掉之前，这段代码也不会生效，因为端口上已经没有本插件的端点。
-  - 不想让插件改 shell 配置，就把 `shell` 设为 `off`，自己设置 `CLOUD_CODE_URL`。
+  - 默认就是 `shell` 为 `off`：插件不碰 shell 配置，`agy` 不受影响。这时本地端点照常运行，想让 Antigravity 用上它，需要你自己把 `CLOUD_CODE_URL` 设为 `http://127.0.0.1:47390`。
 - **改动要重启才生效**：打开或关闭这一行、调整注入的模型之后，都要重启 Antigravity；`agy` 要新开终端。
 - **本地端点承载 Antigravity 的全部 Google 流量**：所有请求都经过 `127.0.0.1:47390`。只要这一行开着、magpie 在运行，端点退出后插件会把它重新拉起。端点不在的那段时间，已经开着的 Antigravity 连不上 Google，重启 Antigravity 就能恢复直连。
 - **更新插件时**（`magpie plugin update`）：新版本的端点先启动，等旧端点手上的请求都跑完才接手，正在进行的任务不会被打断。如果 30 分钟里始终有请求在进行，旧端点到时也会让位，那时还没完成的请求会中断。
