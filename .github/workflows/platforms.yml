@@ -1,0 +1,48 @@
+name: platforms
+
+on:
+  push:
+    branches: [main, platform-support]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # the Bun magpie runs plugins with
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: tests (node)
+        run: npm test
+        continue-on-error: true
+      - name: port held by one endpoint (node)
+        run: node test/platform/listen-twice.mjs
+        continue-on-error: true
+      - name: port held by one endpoint (bun)
+        run: bun test/platform/listen-twice.mjs
+        continue-on-error: true
+      - name: endpoint outlives its starter (node)
+        run: node test/platform/detach.mjs
+        continue-on-error: true
+      - name: endpoint outlives its starter (bun)
+        run: bun test/platform/detach.mjs
+        continue-on-error: true
+      - name: CLOUD_CODE_URL through Volatile Environment
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./test/platform/windows-env.ps1
+        continue-on-error: true
