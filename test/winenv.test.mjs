@@ -23,7 +23,7 @@ test('only a URL on 127.0.0.1 is written', async () => {
   await assert.rejects(writeVolatile('https://example.com'), /not a URL on 127\.0\.0\.1/)
 })
 
-test('the value is written to, read from and taken out of HKCU\\Volatile Environment', { skip: process.platform !== 'win32' && 'Windows only' }, async t => {
+test('the value is written to, read from and taken out of HKCU\\Volatile Environment', { skip: process.platform !== 'win32' && 'Windows only', timeout: 60000 }, async t => {
   const before = await readVolatile()
   t.after(() => writeVolatile(before))
   const url = 'http://127.0.0.1:47399'

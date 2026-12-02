@@ -8,6 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import net from 'node:net'
 import http from 'node:http'
+import { spawn } from 'node:child_process'
 import { startSupervisor, compareVersions } from '../lib/supervisor.mjs'
 import { request } from './request.mjs'
 
@@ -46,6 +47,20 @@ function stopDaemon(data) {
   } catch {}
 }
 
+// winstart.mjs's start through WMI, as a plain detached spawn that records the call.
+function outsideJob() {
+  const calls = []
+  return {
+    calls,
+    start: async (file, args, options) => {
+      calls.push({ file, args, ...options })
+      const child = spawn(file, args, { detached: true, stdio: 'ignore', env: options.env, cwd: options.cwd })
+      child.unref()
+      return child.pid
+    },
+  }
+}
+
 // HKCU\\Volatile Environment as a value in memory.
 function fakeVolatile(value = '') {
   const writes = []
@@ -75,6 +90,8 @@ test('the row switched on starts the endpoint and the block; switched off takes 
   const up = await waitFor(() => health(port))
   assert.equal(up.connected, true)
   assert.equal(up.models, 1)
+  // its checks tell the endpoint magpie is there (the test's own don't)
+  await waitFor(async () => (await health(port)).lastSupervisor > up.lastSupervisor)
   await waitFor(() => fs.readFileSync(zshrc, 'utf8').includes(`export CLOUD_CODE_URL=http://127.0.0.1:${port}`))
   assert.ok(fs.existsSync(path.join(data, 'backups', 'zshrc.' + path.basename(home) + '.before-agy-native')))
 
@@ -133,11 +150,12 @@ test('on Windows the row switched on sets CLOUD_CODE_URL in the user’s environ
   fs.writeFileSync(state, JSON.stringify({ enabled: true, gatewayUrl: 'http://127.0.0.1:9', gatewayKey: 'k', models: [] }))
   const port = await freePort()
   const url = `http://127.0.0.1:${port}`
+  const startedBy = outsideJob()
   const volatile = fakeVolatile()
   const logs = []
   const supervisor = startSupervisor({
     options: { port, upstream: 'http://127.0.0.1:9' }, env: { ...homeEnv(home), AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data },
-    home, loginShell: '/bin/zsh', platform: 'win32', winenv: volatile,
+    home, loginShell: '/bin/zsh', platform: 'win32', winenv: volatile, startOutside: startedBy.start,
     execPath: process.execPath, checkEvery: 200, log: (level, message) => logs.push(`${level} ${message}`),
   })
   t.after(() => {
@@ -147,6 +165,12 @@ test('on Windows the row switched on sets CLOUD_CODE_URL in the user’s environ
 
   await waitFor(() => volatile.value === url)
   assert.ok(await health(port), 'set once the endpoint answers')
+  assert.equal(startedBy.calls.length, 1, 'started outside magpie’s job')
+  assert.equal(startedBy.calls[0].file, process.execPath)
+  assert.match(startedBy.calls[0].args[0], /daemon\.mjs$/)
+  assert.equal(startedBy.calls[0].env.AGY_NATIVE_STATE, state)
+  assert.equal(startedBy.calls[0].cwd, data)
+  assert.ok(logs.some(line => line.includes("outside magpie's job")), logs.join('\n'))
   assert.equal(fs.readFileSync(zshrc, 'utf8'), '# mine\n', 'no shell profile is written')
   await new Promise(r => setTimeout(r, 600))
   assert.deepEqual(volatile.writes, [url], 'written once, not at every check')
@@ -201,6 +225,7 @@ test('on Windows another program on the port gets no CLOUD_CODE_URL, and a port 
   const quiet = startSupervisor({
     options: { port, upstream: 'http://127.0.0.1:9' }, env: { ...homeEnv(home), AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data },
     home, platform: 'win32', winenv: volatile, execPath: '/nonexistent/runtime', checkEvery: 60000,
+    startOutside: async () => { throw new Error('not here') },
   })
   t.after(() => quiet.stop())
   // its first check runs as it starts
@@ -209,4 +234,28 @@ test('on Windows another program on the port gets no CLOUD_CODE_URL, and a port 
   quiet.ensure()
   await waitFor(() => volatile.value === '')
   assert.deepEqual(volatile.writes, [''], 'taken out at the second')
+})
+
+test('on Windows, an endpoint WMI can’t start is started in magpie’s job as before, with a warning', async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-home-'))
+  const state = path.join(home, 'agy-native.json')
+  const data = path.join(home, 'data')
+  fs.writeFileSync(state, JSON.stringify({ enabled: true, gatewayUrl: 'http://127.0.0.1:9', gatewayKey: 'k', models: [] }))
+  const port = await freePort()
+  const volatile = fakeVolatile()
+  const logs = []
+  const supervisor = startSupervisor({
+    options: { port, upstream: 'http://127.0.0.1:9' }, env: { ...homeEnv(home), AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data },
+    home, platform: 'win32', winenv: volatile, execPath: process.execPath, checkEvery: 200,
+    startOutside: async () => { throw new Error('Win32_Process.Create returned 2') },
+    log: (level, message) => logs.push(`${level} ${message}`),
+  })
+  t.after(() => {
+    supervisor.stop()
+    stopDaemon(data)
+  })
+  await waitFor(() => volatile.value === `http://127.0.0.1:${port}`)
+  assert.ok(await health(port))
+  assert.ok(logs.some(line => line.startsWith('warn ') && line.includes('Win32_Process.Create returned 2')), logs.join('\n'))
+  assert.ok(logs.some(line => line.startsWith('info started the magpie-agy-native endpoint (pid ')), logs.join('\n'))
 })

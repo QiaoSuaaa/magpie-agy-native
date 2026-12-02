@@ -65,3 +65,49 @@ test('switched off with no supervisor left, the endpoint takes its own block out
   const log = fs.readFileSync(path.join(data, 'daemon.log'), 'utf8')
   assert.match(log, /switched off in magpie: CLOUD_CODE_URL block taken out of .*\.zshrc/)
 })
+
+test('with magpie gone and nothing using it, the endpoint takes its block out and goes; magpie’s checks or requests keep it', { timeout: 30000 }, async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-daemon-'))
+  const data = path.join(home, 'data')
+  const state = path.join(home, 'agy-native.json')
+  fs.mkdirSync(data)
+  fs.writeFileSync(state, JSON.stringify({ enabled: true, gatewayUrl: 'http://127.0.0.1:9', gatewayKey: 'k', models: [] }))
+  const port = await freePort()
+  fs.writeFileSync(path.join(data, 'options.json'), JSON.stringify({ port, upstream: 'http://127.0.0.1:9' }))
+  const zshrc = path.join(home, '.zshrc')
+  fs.writeFileSync(zshrc, withBlock('# mine\n', blockFor('sh', port)))
+
+  const env = {
+    PATH: process.env.PATH, HOME: home, USERPROFILE: home, SystemRoot: process.env.SystemRoot, AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data,
+    AGY_NATIVE_CHECK_MS: '100', AGY_NATIVE_GONE_MS: '300', AGY_NATIVE_RETIRE_MS: '300',
+  }
+  const child = spawn(process.execPath, [DAEMON], { env, stdio: 'ignore' })
+  t.after(() => child.kill())
+  let gone = false
+  const exited = new Promise(resolve => child.on('exit', code => resolve((gone = true) && code)))
+  const ask = (pathname, headers = {}) => request(`http://127.0.0.1:${port}${pathname}`, { headers }).catch(() => undefined)
+  const health = () => ask('/__agy-native/health').then(r => r?.json())
+  await waitFor(health)
+  const keep = async (ms, pathname, headers) => {
+    for (const end = Date.now() + ms; Date.now() < end && !gone;) {
+      await ask(pathname, headers)
+      await new Promise(r => setTimeout(r, 100))
+    }
+  }
+
+  // magpie's plugin host checks on it
+  await keep(1000, '/__agy-native/health', { 'x-agy-native-supervisor': '1' })
+  assert.equal((await health())?.pid, child.pid, 'magpie’s checks keep it')
+  // magpie gone, a language server still using it (Google, unreachable here, answers 502)
+  await keep(1000, '/v1internal:loadCodeAssist')
+  assert.equal((await health())?.pid, child.pid, 'requests keep it')
+  assert.match(fs.readFileSync(zshrc, 'utf8'), /CLOUD_CODE_URL/)
+
+  // nothing but the shell block's own checks, which don't count
+  const watching = keep(3000, '/__agy-native/health')
+  const code = await Promise.race([exited, new Promise(r => setTimeout(r, 5000, 'still running'))])
+  await watching
+  assert.equal(code, 0)
+  assert.equal(fs.readFileSync(zshrc, 'utf8'), '# mine\n')
+  assert.match(fs.readFileSync(path.join(data, 'daemon.log'), 'utf8'), /stopping: magpie gone for \d+ min, and nothing used the endpoint for \d+ min/)
+})

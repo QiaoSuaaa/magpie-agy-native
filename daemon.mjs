@@ -2,7 +2,8 @@
 // Bun, started from index.mjs). `node daemon.mjs` runs it by hand; AGY_NATIVE_STATE
 // and AGY_NATIVE_DATA move its files, AGY_NATIVE_PORT its port, AGY_NATIVE_ECHO=1
 // copies its log to stderr, and AGY_NATIVE_CHECK_MS shortens its minute between
-// checks of the row (for tests).
+// checks of the row (for tests). AGY_NATIVE_GONE_MS and AGY_NATIVE_RETIRE_MS change how
+// long it waits before it goes once magpie has gone (below).
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -14,8 +15,14 @@ import { forgetVolatile, KEY as VOLATILE_KEY } from './lib/winenv.mjs'
 import { askLocal } from './lib/local.mjs'
 import { NAME, VERSION, HEALTH_PATH, stateFile, dataDir, readJSON, makeLogger, connected, optionsOf } from './lib/paths.mjs'
 
+const ms = (name, fallback) => (Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback)
 const IDLE_MS = 10 * 60 * 1000
-const CHECK_MS = Number(process.env.AGY_NATIVE_CHECK_MS) > 0 ? Number(process.env.AGY_NATIVE_CHECK_MS) : 60 * 1000
+const CHECK_MS = ms('AGY_NATIVE_CHECK_MS', 60 * 1000)
+// magpie checks on the endpoint every 30 seconds while the row is on; none for this
+// long, and magpie is gone (quit, or its plugin host stopped).
+const GONE_MS = ms('AGY_NATIVE_GONE_MS', 2 * 60 * 1000)
+// With magpie gone, the endpoint goes once nothing has used it for this long.
+const RETIRE_MS = ms('AGY_NATIVE_RETIRE_MS', 30 * 60 * 1000)
 // How often a successor tries the port while the endpoint in place finishes.
 const RETRY_MS = 50
 const dir = dataDir()
@@ -160,27 +167,46 @@ async function forgetVariable() {
 // again first.
 function takeOutBlocks() {
   forgetVariable()
+  takeOutOfProfiles('switched off in magpie')
+}
+
+function takeOutOfProfiles(why) {
   const backups = path.join(dir, 'backups')
   for (const { file: profile } of allProfiles(os.homedir(), process.env)) {
     try {
-      if (applyBlock(profile, undefined, backups, { port: options.port })) log('info', `switched off in magpie: CLOUD_CODE_URL block taken out of ${profile}`)
+      if (applyBlock(profile, undefined, backups, { port: options.port })) log('info', `${why}: CLOUD_CODE_URL block taken out of ${profile}`)
     } catch (error) {
       log('error', `could not update ${profile}: ${error.message}`)
     }
   }
 }
 
+const minutes = n => `${Math.round(n / 60000)} min`
+
 // Switched off in magpie: keep serving language servers started before, then go. The
 // block goes once the row has been off for two checks in a row, or as the endpoint
 // goes, whichever is first.
+//
+// The endpoint doesn't go with magpie: language servers started before keep their
+// CLOUD_CODE_URL, so it goes on serving their Google requests, and magpie's models
+// again once magpie is back. But once magpie has gone and nothing has used the endpoint
+// for half an hour, Antigravity is closed as well: it goes, and takes the block (on
+// Windows, the variable) out, so what starts next talks to Google directly. magpie
+// puts both back when it starts again.
 let offChecks = 0
 setInterval(() => {
+  const idle = Date.now() - Math.max(proxy.stats.lastRequest, proxy.stats.started)
   if (connected(readJSON(file, {}))) {
     offChecks = 0
+    const gone = Date.now() - proxy.stats.lastSupervisor
+    if (!handingOver && gone > GONE_MS && idle > RETIRE_MS) {
+      // stop() takes the variable out on Windows
+      takeOutOfProfiles('magpie gone, and the endpoint idle')
+      stop(`magpie gone for ${minutes(gone)}, and nothing used the endpoint for ${minutes(idle)}`)
+    }
     return
   }
   offChecks++
-  const idle = Date.now() - Math.max(proxy.stats.lastRequest, proxy.stats.started)
   if (offChecks === 2 || idle > IDLE_MS) takeOutBlocks()
   if (idle > IDLE_MS) stop('switched off in magpie, and idle')
 }, CHECK_MS)
