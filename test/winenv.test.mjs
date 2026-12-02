@@ -3,10 +3,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { readVolatile, writeVolatile, forgetVolatile } from '../lib/winenv.mjs'
 import { replaceFile } from '../lib/paths.mjs'
+import { tempDir } from './tempdir.mjs'
 
 test('an endpoint takes out only the value that points at it', async () => {
   let value = 'http://127.0.0.1:47390'
@@ -35,7 +35,7 @@ test('the value is written to, read from and taken out of HKCU\\Volatile Environ
 })
 
 test('replaceFile puts a file in place, and leaves no temporary file when it cannot', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-replace-'))
+  const dir = tempDir('agy-native-replace-')
   const file = path.join(dir, 'a.json')
   fs.writeFileSync(file, 'old')
   fs.writeFileSync(file + '.tmp', 'new')

@@ -11,6 +11,7 @@ import http from 'node:http'
 import { spawn } from 'node:child_process'
 import { startSupervisor, compareVersions } from '../lib/supervisor.mjs'
 import { request } from './request.mjs'
+import { tempDir } from './tempdir.mjs'
 
 test('compareVersions orders plugin versions', () => {
   assert.equal(compareVersions('0.1.1', '0.1.0'), 1)
@@ -68,7 +69,7 @@ function fakeVolatile(value = '') {
 }
 
 test('the row switched on starts the endpoint and the block; switched off takes the block out', async t => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-home-'))
+  const home = tempDir('agy-native-home-')
   const zshrc = path.join(home, '.zshrc')
   fs.writeFileSync(zshrc, '# mine\n')
   const state = path.join(home, '.config', 'magpie', 'agy-native.json')
@@ -109,7 +110,7 @@ test('the row switched on starts the endpoint and the block; switched off takes 
 })
 
 test('options changed: the endpoint hands over to a new one instead of being stopped', async t => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-home-'))
+  const home = tempDir('agy-native-home-')
   const state = path.join(home, '.config', 'magpie', 'agy-native.json')
   const data = path.join(home, '.config', 'magpie', 'agy-native')
   fs.mkdirSync(path.dirname(state), { recursive: true })
@@ -141,7 +142,7 @@ test('options changed: the endpoint hands over to a new one instead of being sto
 })
 
 test('on Windows the row switched on sets CLOUD_CODE_URL in the user’s environment once the endpoint answers, and switched off takes it out', async t => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-home-'))
+  const home = tempDir('agy-native-home-')
   const zshrc = path.join(home, '.zshrc')
   fs.writeFileSync(zshrc, '# mine\n')
   const state = path.join(home, '.config', 'magpie', 'agy-native.json')
@@ -194,7 +195,7 @@ test('on Windows the row switched on sets CLOUD_CODE_URL in the user’s environ
 })
 
 test('on Windows another program on the port gets no CLOUD_CODE_URL, and a port free for one check keeps it', async t => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-home-'))
+  const home = tempDir('agy-native-home-')
   const state = path.join(home, 'agy-native.json')
   const data = path.join(home, 'data')
   fs.writeFileSync(state, JSON.stringify({ enabled: true, gatewayUrl: 'http://127.0.0.1:9', gatewayKey: 'k', models: [] }))
@@ -237,7 +238,7 @@ test('on Windows another program on the port gets no CLOUD_CODE_URL, and a port 
 })
 
 test('on Windows, an endpoint WMI can’t start is started in magpie’s job as before, with a warning', async t => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-home-'))
+  const home = tempDir('agy-native-home-')
   const state = path.join(home, 'agy-native.json')
   const data = path.join(home, 'data')
   fs.writeFileSync(state, JSON.stringify({ enabled: true, gatewayUrl: 'http://127.0.0.1:9', gatewayKey: 'k', models: [] }))
