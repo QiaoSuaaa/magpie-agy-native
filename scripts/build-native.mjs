@@ -85,7 +85,7 @@ const hashes = {}
 for (const [platform, arch] of TARGETS) {
   if (current && (platform !== process.platform || arch !== process.arch)) continue
   const name = `agy-native-forwarder-${platform}-${arch}${platform === 'win32' ? '.exe' : ''}`
-  run(goBinary, ['build', '-trimpath', '-ldflags=-s -w -buildid=', '-o', path.join(root, 'native', name), '.'], {
+  run(goBinary, ['build', '-buildvcs=false', '-trimpath', '-ldflags=-s -w -buildid=', '-o', path.join(root, 'native', name), '.'], {
     cwd: path.join(root, 'native-src'),
     env: { ...buildEnv, GOOS: platform === 'win32' ? 'windows' : platform, GOARCH: arch === 'x64' ? 'amd64' : arch },
   })
