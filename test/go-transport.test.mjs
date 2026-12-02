@@ -99,7 +99,7 @@ test('cancellation reaches the Go request', { skip: !available && 'run scripts/b
 test('an upstream error rejects its caller instead of escaping a pipe callback', { skip: !available && 'run scripts/build-native.mjs first', timeout: 5000 }, async t => {
   const transport = createGoTransport({ origin: 'http://127.0.0.1:1', env: {} })
   t.after(() => transport.close())
-  await assert.rejects(transport.send({ pathAndQuery: '/unreachable', body: Buffer.from('{}') }), /connection refused/)
+  await assert.rejects(transport.send({ pathAndQuery: '/unreachable', body: Buffer.from('{}') }), /connection refused|connectex/)
 })
 
 test('a dispatched request is failed after a crash, never replayed', { skip: !available && 'run scripts/build-native.mjs first', timeout: 5000 }, async t => {
