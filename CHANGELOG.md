@@ -18,10 +18,16 @@
   - 移除 `index.mjs` 中的 `win32` 提前退出逻辑，适配带 `.exe` 后缀的登录 shell（如 Git Bash 的 `bash.exe`），修复 Windows 下的家目录与符号链接单元测试。
 
 ### 行为调整
-- **默认不修改 shell 配置（`shell` 默认改为 `off`），且 Windows 暂不对 `agy` CLI 注入**（`26bc545` 及后续更新）：
+- **更名为 `Antigravity Win Native`**（`9480a8a`）：
+  - 将 [agent.js](agent.js)、[package.json](package.json) 与中英文 README 中的界面显示名称从 `Antigravity · native + magpie` 改为 `Antigravity Win Native`（包名 `magpie-agy-native` 与 Agent ID `agy-native` 保持不变，现有安装可直接更新）。
+- **默认不修改 shell 配置（`shell` 默认改为 `off`），且 Windows 暂不对 `agy` CLI 注入**（`26bc545`、`9e4c2c5`）：
   - 默认不写入 `~/.zshrc` / `~/.bash_profile` 等文件，不碰终端 `agy`。
   - Windows 上仅面向 Antigravity 桌面 App 与 Antigravity IDE，在 [lib/supervisor.mjs](lib/supervisor.mjs) 中通过 `ALLOW_WINDOWS_SHELL_INJECTION = false` 禁用 Windows 的 shell 注入并保留扩展入口；如需在 Windows 上开放 `agy` CLI 注入，可自行 fork 后开启。
   - 同步 [package.json](package.json) 中的默认选项与 `optionsOf()` 保持一致。
+
+### 问题修复
+- **关闭插件时不再还原不可达的本地死端口**（`ff27272`）：
+  - [lib/windows-env.mjs](lib/windows-env.mjs) 在关闭插件恢复历史 `CLOUD_CODE_URL` 之前，若原值为本机回环地址（`127.0.0.1` / `localhost` / `::1`），先探测端口是否可达；端口不可达时直接清除 `CLOUD_CODE_URL`，避免 Antigravity 断开后连到已退出的旧本地代理报 `connection refused`。
 
 ### 性能与防掉线优化（`2e2e780`）
 - **零稳态子进程开销**：`supervisor` 缓存 Windows 环境变量同步状态，每 30 秒巡检不再反复拉起 PowerShell；环境变量读取改用原生 `reg.exe query`（约 55ms，异常时自动回退 PowerShell）。
@@ -29,7 +35,7 @@
 - **长连接保活与防超时断流**：本地代理 `keepAliveTimeout` 调大至 65 秒（`headersTimeout` 66 秒），避免与 Go HTTP 客户端连接复用撞车；流式响应立即 `flushHeaders`，长思考无输出超过 15 秒自动发送 SSE 注释心跳 `: keep-alive`。
 - **守护进程异常兜底**：[daemon.mjs](daemon.mjs) 捕获 `unhandledRejection` 与瞬态 socket 断连异常（`ECONNRESET` / `EPIPE` / `ECANCELED` / `ERR_STREAM_PREMATURE_CLOSE`），防止单个客户端断连导致守护进程退出。
 - **减少日志 I/O**：`makeLogger` 仅在初始化时创建目录，避免每条日志重复 `mkdirSync`。
-- **测试覆盖**：单元测试扩充至 97 项全部通过（Node + magpie 自带 Bun 1.4.5 语法检查通过）。
+- **测试覆盖**：单元测试扩充至 99 项全部通过（Node + magpie 自带 Bun 1.4.5 语法检查通过）。
 
 ---
 
