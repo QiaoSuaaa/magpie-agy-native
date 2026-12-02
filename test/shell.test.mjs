@@ -6,7 +6,7 @@ import path from 'node:path'
 import http from 'node:http'
 import { execFile, execFileSync } from 'node:child_process'
 import { promisify } from 'node:util'
-import { blockFor, withBlock, withoutBlock, applyBlock, profilesFor, BEGIN, END } from '../lib/shell.mjs'
+import { blockFor, withBlock, withoutBlock, applyBlock, profilesFor, loginShellOf, BEGIN, END } from '../lib/shell.mjs'
 import { createProxy } from '../lib/proxy.mjs'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-shell-'))
@@ -244,4 +244,31 @@ test('on Linux bash also gets ~/.bashrc, which its terminals read; on Windows no
   assert.deepEqual(names(profilesFor(home, '/bin/bash', {}, { platform: 'linux', scope: 'app' })), ['.profile'], 'the app reads the login profile')
   assert.deepEqual(names(profilesFor(home, '/usr/bin/zsh', {}, { platform: 'linux' })), ['.zshrc'])
   assert.deepEqual(profilesFor(home, '/bin/bash', {}, { platform: 'win32' }), [])
+})
+
+test('without $SHELL the login shell comes from the user database, as Antigravity reads it', () => {
+  const calls = []
+  const answers = { getent: 'u:x:1000:1000::/home/u:/usr/bin/fish\n', '/usr/bin/dscacheutil': 'name: u\npassword: *\nuid: 501\ngid: 20\ndir: /Users/u\nshell: /bin/zsh\n' }
+  const run = (file, args) => {
+    calls.push([file, ...args].join(' '))
+    if (!(file in answers)) throw new Error('ENOENT')
+    return answers[file]
+  }
+  assert.equal(loginShellOf({ SHELL: '/bin/bash' }, { platform: 'linux', uid: 1000, run }), '/bin/bash')
+  assert.deepEqual(calls, [], '$SHELL is taken as it is')
+  assert.equal(loginShellOf({}, { platform: 'linux', uid: 1000, run }), '/usr/bin/fish')
+  assert.equal(loginShellOf({}, { platform: 'darwin', uid: 501, run }), '/bin/zsh')
+  assert.deepEqual(calls, ['getent passwd 1000', '/usr/bin/dscacheutil -q user -a uid 501'])
+  assert.equal(loginShellOf({}, { platform: 'win32', uid: 0, run }), '')
+  // no getent: /etc/passwd
+  const passwd = path.join(tmp(), 'passwd')
+  fs.writeFileSync(passwd, 'root:x:0:0:root:/root:/bin/sh\nu:x:1000:1000::/home/u:/bin/bash\nv:x:1001:1001::/home/v:nologin\n')
+  const none = () => { throw new Error('ENOENT') }
+  assert.equal(loginShellOf({}, { platform: 'linux', uid: 1000, run: none, passwd }), '/bin/bash')
+  assert.equal(loginShellOf({}, { platform: 'linux', uid: 1001, run: none, passwd }), '', 'not a path')
+  assert.equal(loginShellOf({}, { platform: 'linux', uid: 1002, run: none, passwd }), '')
+})
+
+test("this computer's own user database names a login shell", { skip: process.platform === 'win32' && 'no login shell on Windows' }, () => {
+  assert.match(loginShellOf({}), /^\/\S+$/)
 })
