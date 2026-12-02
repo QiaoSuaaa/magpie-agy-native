@@ -2,8 +2,6 @@ name: platforms
 
 on:
   push:
-    branches: [main, platform-support]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -26,23 +24,21 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
-      - name: tests (node)
+      # so the tests run the block in each shell it is written for
+      - name: zsh and fish
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y --no-install-recommends zsh fish
+      - name: tests
         run: npm test
-        continue-on-error: true
-      - name: port held by one endpoint (node)
+      - name: one endpoint holds the port (node)
         run: node test/platform/listen-twice.mjs
-        continue-on-error: true
-      - name: port held by one endpoint (bun)
+      - name: one endpoint holds the port (bun)
         run: bun test/platform/listen-twice.mjs
-        continue-on-error: true
-      - name: endpoint outlives its starter (node)
+      - name: the endpoint outlives its starter (node)
         run: node test/platform/detach.mjs
-        continue-on-error: true
-      - name: endpoint outlives its starter (bun)
+      - name: the endpoint outlives its starter (bun)
         run: bun test/platform/detach.mjs
-        continue-on-error: true
-      - name: CLOUD_CODE_URL through Volatile Environment
+      - name: CLOUD_CODE_URL through Volatile Environment, to programs Explorer starts
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./test/platform/windows-env.ps1
-        continue-on-error: true

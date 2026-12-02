@@ -8,6 +8,7 @@ $url = 'http://127.0.0.1:47390'
 $dir = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
 $out = Join-Path $dir 'agy-native-probe.txt'
 $probe = Join-Path $dir 'agy-native-probe.cmd'
+# In a batch file an unset variable reads as nothing: [] means unset.
 Set-Content -Path $probe -Encoding ascii -Value "@echo off`r`n> `"$out`" echo [%CLOUD_CODE_URL%]"
 $failed = @()
 
@@ -73,7 +74,7 @@ try {
 }
 
 Expect 'before: new logon environment' ([AgyEnvBlock]::Get('CLOUD_CODE_URL')) ''
-if ($explorer) { Expect 'before: started by Explorer' (Via-Explorer) '[%CLOUD_CODE_URL%]' }
+if ($explorer) { Expect 'before: started by Explorer' (Via-Explorer) '[]' }
 
 "set:"
 Run-Plugin "Set-ItemProperty -LiteralPath 'HKCU:\Volatile Environment' -Name CLOUD_CODE_URL -Value '$url'"
@@ -84,7 +85,7 @@ Expect 'set: nothing in HKCU\Environment' ((Get-Item 'HKCU:\Environment').GetVal
 "removed:"
 Run-Plugin "Remove-ItemProperty -LiteralPath 'HKCU:\Volatile Environment' -Name CLOUD_CODE_URL -ErrorAction SilentlyContinue"
 Expect 'removed: new logon environment' ([AgyEnvBlock]::Get('CLOUD_CODE_URL')) ''
-if ($explorer) { Expect 'removed: started by Explorer' (Via-Explorer) '[%CLOUD_CODE_URL%]' }
+if ($explorer) { Expect 'removed: started by Explorer' (Via-Explorer) '[]' }
 
 # For the record: does Explorer see a value written without the broadcast?
 if ($explorer) {

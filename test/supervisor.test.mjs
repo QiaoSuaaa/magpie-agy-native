@@ -1,11 +1,13 @@
-// The supervisor in a home of its own: it starts the real daemon and writes the
-// shell block while the row is on, and takes the block out when it goes off.
+// The supervisor in a home of its own: it starts the real daemon and points
+// Antigravity at it while the row is on (the shell block, or on Windows the user's
+// environment), and takes that out when the row goes off.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import net from 'node:net'
+import http from 'node:http'
 import { startSupervisor, compareVersions } from '../lib/supervisor.mjs'
 import { request } from './request.mjs'
 
@@ -35,6 +37,21 @@ async function waitFor(check, ms = 8000) {
 
 const health = port => request(`http://127.0.0.1:${port}/__agy-native/health`).then(r => r.json()).catch(() => undefined)
 
+// The environment of a home of its own: os.homedir() reads USERPROFILE on Windows.
+const homeEnv = home => ({ PATH: process.env.PATH, HOME: home, USERPROFILE: home, SystemRoot: process.env.SystemRoot })
+
+function stopDaemon(data) {
+  try {
+    process.kill(Number(fs.readFileSync(path.join(data, 'daemon.pid'), 'utf8')))
+  } catch {}
+}
+
+// HKCU\\Volatile Environment as a value in memory.
+function fakeVolatile(value = '') {
+  const writes = []
+  return { writes, get value() { return value }, set value(v) { value = v }, read: async () => value, write: async url => { writes.push(url); value = url } }
+}
+
 test('the row switched on starts the endpoint and the block; switched off takes the block out', async t => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-home-'))
   const zshrc = path.join(home, '.zshrc')
@@ -44,17 +61,15 @@ test('the row switched on starts the endpoint and the block; switched off takes 
   fs.mkdirSync(path.dirname(state), { recursive: true })
   fs.writeFileSync(state, JSON.stringify({ enabled: true, gatewayUrl: 'http://127.0.0.1:9', gatewayKey: 'k', models: [{ id: 'a/b', name: 'B' }] }))
   const port = await freePort()
-  const env = { PATH: process.env.PATH, HOME: home, AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data }
+  const env = { ...homeEnv(home), AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data }
   const logs = []
   const supervisor = startSupervisor({
-    options: { port, upstream: 'http://127.0.0.1:9' }, env, home, loginShell: '/bin/zsh',
+    options: { port, upstream: 'http://127.0.0.1:9' }, env, home, loginShell: '/bin/zsh', platform: 'darwin',
     execPath: process.execPath, checkEvery: 200, log: (level, message) => logs.push(`${level} ${message}`),
   })
   t.after(() => {
     supervisor.stop()
-    try {
-      process.kill(Number(fs.readFileSync(path.join(data, 'daemon.pid'), 'utf8')))
-    } catch {}
+    stopDaemon(data)
   })
 
   const up = await waitFor(() => health(port))
@@ -83,18 +98,16 @@ test('options changed: the endpoint hands over to a new one instead of being sto
   fs.mkdirSync(path.dirname(state), { recursive: true })
   fs.writeFileSync(state, JSON.stringify({ enabled: true, gatewayUrl: 'http://127.0.0.1:9', gatewayKey: 'k', models: [] }))
   const port = await freePort()
-  const env = { PATH: process.env.PATH, HOME: home, AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data }
+  const env = { ...homeEnv(home), AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data }
   const logs = []
   const start = options => startSupervisor({
-    options, env, home, loginShell: '/bin/zsh', execPath: process.execPath, checkEvery: 200,
+    options, env, home, loginShell: '/bin/zsh', platform: 'darwin', execPath: process.execPath, checkEvery: 200,
     log: (level, message) => logs.push(`${level} ${message}`),
   })
   let supervisor = start({ port, upstream: 'http://127.0.0.1:9', shell: 'off' })
   t.after(() => {
     supervisor.stop()
-    try {
-      process.kill(Number(fs.readFileSync(path.join(data, 'daemon.pid'), 'utf8')))
-    } catch {}
+    stopDaemon(data)
   })
   const first = await waitFor(() => health(port))
   supervisor.stop()
@@ -108,4 +121,92 @@ test('options changed: the endpoint hands over to a new one instead of being sto
   assert.match(next.optionsKey, /"maxEntries":50/)
   assert.ok(logs.some(line => line.includes('updating the endpoint') && line.includes('options changed')), logs.join('\n'))
   assert.ok(!logs.some(line => line.includes('restarting the endpoint')), logs.join('\n'))
+})
+
+test('on Windows the row switched on sets CLOUD_CODE_URL in the user’s environment once the endpoint answers, and switched off takes it out', async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-home-'))
+  const zshrc = path.join(home, '.zshrc')
+  fs.writeFileSync(zshrc, '# mine\n')
+  const state = path.join(home, '.config', 'magpie', 'agy-native.json')
+  const data = path.join(home, '.config', 'magpie', 'agy-native')
+  fs.mkdirSync(path.dirname(state), { recursive: true })
+  fs.writeFileSync(state, JSON.stringify({ enabled: true, gatewayUrl: 'http://127.0.0.1:9', gatewayKey: 'k', models: [] }))
+  const port = await freePort()
+  const url = `http://127.0.0.1:${port}`
+  const volatile = fakeVolatile()
+  const logs = []
+  const supervisor = startSupervisor({
+    options: { port, upstream: 'http://127.0.0.1:9' }, env: { ...homeEnv(home), AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data },
+    home, loginShell: '/bin/zsh', platform: 'win32', winenv: volatile,
+    execPath: process.execPath, checkEvery: 200, log: (level, message) => logs.push(`${level} ${message}`),
+  })
+  t.after(() => {
+    supervisor.stop()
+    stopDaemon(data)
+  })
+
+  await waitFor(() => volatile.value === url)
+  assert.ok(await health(port), 'set once the endpoint answers')
+  assert.equal(fs.readFileSync(zshrc, 'utf8'), '# mine\n', 'no shell profile is written')
+  await new Promise(r => setTimeout(r, 600))
+  assert.deepEqual(volatile.writes, [url], 'written once, not at every check')
+
+  fs.writeFileSync(state, '{}')
+  await supervisor.ensure()
+  assert.equal(volatile.value, '')
+  assert.deepEqual(volatile.writes, [url, ''])
+  assert.ok(logs.some(line => line.includes('taken out of HKCU\\Volatile Environment')), logs.join('\n'))
+
+  // a value that isn't the plugin's is left alone
+  volatile.value = 'http://127.0.0.1:1'
+  supervisor.stop()
+  const again = startSupervisor({
+    options: { port, upstream: 'http://127.0.0.1:9' }, env: { ...homeEnv(home), AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data },
+    home, platform: 'win32', winenv: volatile, execPath: process.execPath, checkEvery: 200,
+  })
+  t.after(() => again.stop())
+  await again.ensure()
+  assert.equal(volatile.value, 'http://127.0.0.1:1')
+})
+
+test('on Windows another program on the port gets no CLOUD_CODE_URL, and a port free for one check keeps it', async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-home-'))
+  const state = path.join(home, 'agy-native.json')
+  const data = path.join(home, 'data')
+  fs.writeFileSync(state, JSON.stringify({ enabled: true, gatewayUrl: 'http://127.0.0.1:9', gatewayKey: 'k', models: [] }))
+  const other = http.createServer((req, res) => res.end('{"name":"something-else"}'))
+  await new Promise(resolve => other.listen(0, '127.0.0.1', resolve))
+  t.after(() => other.close())
+  const { port } = other.address()
+  // the plugin's value, left from before: taken out at the first check
+  const volatile = fakeVolatile(`http://127.0.0.1:${port}`)
+  const logs = []
+  const supervisor = startSupervisor({
+    options: { port, upstream: 'http://127.0.0.1:9' }, env: { ...homeEnv(home), AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data },
+    home, platform: 'win32', winenv: volatile, execPath: process.execPath, checkEvery: 60000,
+    log: (level, message) => logs.push(`${level} ${message}`),
+  })
+  t.after(() => supervisor.stop())
+  await waitFor(() => logs.some(line => line.includes('is used by another program')))
+  await waitFor(() => volatile.value === '')
+  await new Promise(r => setTimeout(r, 100))
+  assert.deepEqual(volatile.writes, [''], 'not set again')
+
+  // the plugin's value, and the port free for a moment (an endpoint handing over): kept
+  // for one check, taken out at the second
+  await new Promise(resolve => other.close(resolve))
+  volatile.value = `http://127.0.0.1:${port}`
+  volatile.writes.length = 0
+  supervisor.stop()
+  const quiet = startSupervisor({
+    options: { port, upstream: 'http://127.0.0.1:9' }, env: { ...homeEnv(home), AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data },
+    home, platform: 'win32', winenv: volatile, execPath: '/nonexistent/runtime', checkEvery: 60000,
+  })
+  t.after(() => quiet.stop())
+  // its first check runs as it starts
+  await new Promise(r => setTimeout(r, 300))
+  assert.equal(volatile.value, `http://127.0.0.1:${port}`, 'kept at the first check')
+  quiet.ensure()
+  await waitFor(() => volatile.value === '')
+  assert.deepEqual(volatile.writes, [''], 'taken out at the second')
 })

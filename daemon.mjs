@@ -10,6 +10,7 @@ import { randomBytes } from 'node:crypto'
 import { createProxy } from './lib/proxy.mjs'
 import { claimSuccession, waitingSuccessor, DRAIN_MS } from './lib/handover.mjs'
 import { allProfiles, applyBlock } from './lib/shell.mjs'
+import { forgetVolatile, KEY as VOLATILE_KEY } from './lib/winenv.mjs'
 import { askLocal } from './lib/local.mjs'
 import { NAME, VERSION, HEALTH_PATH, stateFile, dataDir, readJSON, makeLogger, connected, optionsOf } from './lib/paths.mjs'
 
@@ -43,12 +44,14 @@ const proxy = createProxy({
   onIdle: () => handOver(),
 })
 
-function stop(why) {
+function stop(why, { handover = false } = {}) {
   if (stopping) return
   stopping = true
   log('info', `stopping: ${why}`)
-  setTimeout(() => process.exit(0), 3000).unref()
-  proxy.close().finally(() => process.exit(0))
+  // On Windows CLOUD_CODE_URL goes with the endpoint, unless a successor takes the port.
+  const forget = handover ? undefined : forgetVariable()
+  setTimeout(() => process.exit(0), process.platform === 'win32' ? 15000 : 3000).unref()
+  Promise.allSettled([proxy.close(), forget]).finally(() => process.exit(0))
 }
 
 // Asked to hand over (handover.mjs): go once the successor waits and no request is
@@ -66,9 +69,9 @@ function handOver() {
   const next = waitingSuccessor(dir)
   if (!next) return
   if (proxy.inFlight === 0) {
-    stop(`handing over to ${next.version} (pid ${next.pid})`)
+    stop(`handing over to ${next.version} (pid ${next.pid})`, { handover: true })
   } else if (Date.now() - handingOver > DRAIN_MS) {
-    stop(`handing over to ${next.version} (pid ${next.pid}) after ${DRAIN_MS / 60000} minutes, with ${proxy.inFlight} requests still in flight`)
+    stop(`handing over to ${next.version} (pid ${next.pid}) after ${DRAIN_MS / 60000} minutes, with ${proxy.inFlight} requests still in flight`, { handover: true })
   }
 }
 
@@ -140,10 +143,23 @@ log('info', `${NAME} ${VERSION} (pid ${process.pid}) on 127.0.0.1:${options.port
   (from ? `, taking over from ${from.version} (pid ${from.pid})` : ''))
 fs.writeFileSync(path.join(dir, 'daemon.pid'), String(process.pid))
 
-// Takes the shell block that points at this endpoint out of the profiles. The
-// supervisor does that as soon as the row goes off, but it isn't there to do it when
-// the plugin is removed and magpie's plugin host starts again first.
+// Windows: takes CLOUD_CODE_URL out of HKCU\Volatile Environment if it points at this
+// endpoint (winenv.mjs).
+async function forgetVariable() {
+  if (process.platform !== 'win32') return
+  try {
+    if (await forgetVolatile(`http://127.0.0.1:${options.port}`)) log('info', `CLOUD_CODE_URL taken out of ${VOLATILE_KEY}`)
+  } catch (error) {
+    log('error', `could not take CLOUD_CODE_URL out of ${VOLATILE_KEY}: ${error.message}`)
+  }
+}
+
+// Takes the shell block that points at this endpoint out of the profiles, and on
+// Windows the variable. The supervisor does that as soon as the row goes off, but it
+// isn't there to do it when the plugin is removed and magpie's plugin host starts
+// again first.
 function takeOutBlocks() {
+  forgetVariable()
   const backups = path.join(dir, 'backups')
   for (const { file: profile } of allProfiles(os.homedir(), process.env)) {
     try {
