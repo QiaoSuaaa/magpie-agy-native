@@ -1,4 +1,4 @@
-# Antigravity · native + magpie
+# Antigravity Win Native
 
 [简体中文](README.md) | English | [Changelog](CHANGELOG.md)
 
@@ -33,7 +33,7 @@ Requirements: Antigravity and magpie installed, with magpie running. Tested with
 
    > On macOS, if you prefer to track upstream directly, you can also install `github:hina1016/magpie-agy-native`. If GitHub can't be reached from magpie, download the repository first and install it with `magpie plugin add <local path>`.
 
-3. On the **Agents** page, turn on **Antigravity · native + magpie**.
+3. On the **Agents** page, turn on **Antigravity Win Native**.
 4. Fully quit and restart Antigravity / Antigravity IDE (on Windows, launch it from its normal icon — no shortcut changes needed). On macOS, to also enable `agy` in a terminal, set `shell` to `all` and open a new terminal (on Windows, `agy` CLI injection is disabled for now).
 5. Open Antigravity's model picker: magpie's models come after Google's, tagged `magpie`. Local `agy-cli` models are excluded automatically by default to prevent feedback loops.
 

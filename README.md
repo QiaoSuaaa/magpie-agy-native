@@ -1,4 +1,4 @@
-# Antigravity · native + magpie
+# Antigravity Win Native
 
 简体中文 | [English](README.en.md) | [更新日志](CHANGELOG.md)
 
@@ -33,7 +33,7 @@
 
    > 若仅在 macOS 上使用且希望跟随原版，也可直接安装上游 `github:hina1016/magpie-agy-native`。连不上 GitHub 的话，可以先把仓库下载到本地，再用 `magpie plugin add <本地路径>` 安装。
 
-3. 在 **Agents** 页打开 **Antigravity · native + magpie**。
+3. 在 **Agents** 页打开 **Antigravity Win Native**。
 4. 完全退出并重启 Antigravity / Antigravity IDE（Windows 上无需换图标，直接点原图标即可）；macOS 如需同时用于 `agy`，把插件选项 `shell` 设为 `all` 后新开终端（Windows 暂不对 `agy` CLI 注入）。
 5. 打开 Antigravity 的模型选择器，Google 模型后面就是 magpie 的模型，带 `magpie` 标签。默认已自动排除本机 `agy-cli` 模型以防回环。
 
