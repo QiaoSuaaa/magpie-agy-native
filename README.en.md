@@ -16,7 +16,7 @@
 
 It supports macOS, Linux and Windows. The whole path has been tested on macOS and Windows. On Linux the plugin's own parts are tested on GitHub Actions and on a server, but haven't yet run with Antigravity. See [Things to know](#things-to-know).
 
-If you mind Google being able to tell your client from the stock one, this plugin is not for you. The differences are also under [Things to know](#things-to-know).
+From 0.1.13, Google traffic goes through Go, addressing the old Bun TLS and extra-header differences. Google may still be able to tell this from the stock client; the boundaries are under [Things to know](#things-to-know).
 
 ## Quick start
 
@@ -97,7 +97,9 @@ How it works, in detail: [docs/DESIGN.md](docs/DESIGN.md) (in Chinese).
 - **Updating the plugin** (`magpie plugin update`): the new version's endpoint starts first and takes over only once the old one has no request in flight, so a running task isn't cut off. If requests never stop for 30 minutes, the old endpoint makes way anyway, and whatever is still running then is cut off.
 - **The Orchestrator trade-off**: the configuration Google sends makes Antigravity move its flag polls to the new AICode service. That route doesn't pass the local endpoint, and a few minutes later magpie's models drop out of the Orchestrator's candidate lists. To keep them there, the plugin sets `use-aicode-mendel` to false, so flag polls stay on Cloud Code. Google can see this difference. If you don't use the Orchestrator, set `orchestrator` to `off`.
 - **Account risk**:
-  - The endpoint sends Antigravity's requests on to Google with its own HTTP client (`fetch` in magpie's Bun), not the language server's Go client. The bodies and the headers Antigravity sets go on as they are, but the connection is not the same: the TLS library is BoringSSL rather than Go's, it is HTTP/1.1, the headers come in another order, and two headers the language server doesn't send are added, `Accept: */*` and `Connection: keep-alive`. That is so for every request from your account, not only for the flag above.
+  - From 0.1.13, Google requests use a bundled Go 1.27.4 client instead of the old Bun `fetch`. Go adds no `Accept: */*`, `Connection: keep-alive` or similar headers of its own. It uses Go's `crypto/tls` and advertises only HTTP/1.1 in ALPN. In isolated HTTPS sampling against Antigravity 2.36.0 on this Mac, its cipher suites, curves, signature algorithms and TLS extension order matched the stock language server. The original uses Google's internal Go 1.28 build; this plugin uses public Go 1.27.4, so other versions, platforms and proxies cannot be assumed identical.
+  - If no Go binary exists for the platform or it cannot start, the plugin falls back to the old Bun transport and reports `bun-fallback` in the log and health metadata. The old TLS and extra-header differences remain in that case. Once Go has taken a request, a failure never replays it through Bun.
+  - Request bodies and Antigravity's headers still go to Google unchanged, but Go serializes ordinary headers according to `net/http` rules rather than preserving Bun's arbitrary order.
   - When one conversation mixes models, Google also sees turns its models didn't write (see [Privacy](#privacy)).
   - So Google can tell this setup from the stock client, and there is no guarantee your use won't be noticed or limited. Whether to use the plugin, and whether that fits the terms of service, is your call.
 - **A limit on entries**: by default at most 120 entries are added. Also, magpie gives this row only some of its models by default; you can change that on the Agents page.

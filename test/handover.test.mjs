@@ -110,6 +110,7 @@ test('an endpoint asked to hand over finishes its requests, and goes only once i
   const up = await waitFor(health)
   assert.equal(up.pid, first.pid)
   assert.equal(up.handover, true)
+  await waitFor(async () => (await health())?.googleTransport === 'go')
   assert.equal(up.leaving, false)
 
   const denied = await request(`http://127.0.0.1:${port}/__agy-native/handover`, { method: 'POST', headers: { 'x-agy-native-token': 'wrong' } })

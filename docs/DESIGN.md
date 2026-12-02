@@ -19,7 +19,9 @@
 | `lib/shell.mjs` | 看护进程、端点 | shell 配置块的写入与移除（macOS、Linux）。 |
 | `lib/winenv.mjs` | 看护进程、端点 | Windows 上 `HKCU\Volatile Environment` 里 `CLOUD_CODE_URL` 的读写。 |
 | `lib/winstart.mjs` | 看护进程 | Windows 上通过 WMI 启动端点，让它不在 magpie 的 job 里。 |
-| `lib/upstream.mjs` | 端点 | 基于 `fetch` 的上游请求；在 Bun 下支持 HTTP 代理。 |
+| `lib/upstream.mjs` | 端点 | magpie 网关的 `fetch` 请求，以及 Go 不可用时的回退。 |
+| `lib/google-transport.mjs`、`lib/go-transport.mjs` | 端点 | 选择 Google 传输；用 stdio JSON-RPC 与 Go 转发器通信，含流式背压、取消和退出。 |
+| `native-src/`、`native/` | Go 转发器 | 只用 Go 标准库，六个平台的构建源码与随包二进制。 |
 | `lib/local.mjs` | 端点、看护进程 | 插件自己对本地端点的请求（健康检查、交接、退出），走 `node:http`。 |
 
 ## 改道
@@ -71,7 +73,7 @@ Windows 上的 App 不读任何 shell 配置（它的读取函数在 win32 上�
 
 ## 端点：透传和三处改写
 
-端点只监听 127.0.0.1。请求体一律原样转发给 `https://daily-cloudcode-pa.googleapis.com`（请求头里的 Google 令牌也照样带上），只有三处例外：
+端点只监听 127.0.0.1。请求体一律原样转发给 `https://daily-cloudcode-pa.googleapis.com`（请求头里的 Google 令牌也照样带上），由 Go `net/http` 发出，只有三处例外：
 
 1. **`v1internal:fetchAvailableModels`**：在 Google 返回的目录里追加 magpie 的条目（见[模型条目](#模型条目)）。
 2. **`v1internal:listExperiments`**：改写其中两个实验开关（见 [Orchestrator](#orchestrator)）。
@@ -81,7 +83,11 @@ Windows 上的 App 不读任何 shell 配置（它的读取函数在 win32 上�
 
 ### Google 看到的连接
 
-请求体不变，但请求是端点用自己的 `fetch`（`lib/upstream.mjs`）重新发出的，所以 Google 看到的客户端不是语言服务自己的 Go 客户端。2026-12-01 把语言服务那组请求头经 `lib/upstream.mjs` 转发到本地测得：
+0.1.13 起，请求体不变，Google 请求改由随包的 Go 1.27.4 `net/http` 客户端发出。2026-12-02 的本机隔离实测和取舍见 [FINGERPRINT](FINGERPRINT.md)。密码套件、曲线、签名算法、TLS 扩展顺序和 ALPN 在这次采样中与原版一致；不承诺 Google 内部 Go 版本、所有平台、代理路径或每次随机握手相同。
+
+缺少 Go 二进制或启动握手失败时，`lib/google-transport.mjs` 回退到 Bun 并在日志和健康检查中明确显示 `bun-fallback`。请求交给 Go 后不会重放。Go 侧按 `net/http` 规则序列化普通头，未实现 Bun 的请求头原序。测试用的本机上游直连；生产 Google 继续使用插件的 `proxy` 或 `HTTPS_PROXY`，不额外采用 `HTTP_PROXY`。
+
+0.1.12 及更早版本的实测差异：
 
 - magpie 自带的 Bun 1.4.5（实际运行环境）：走 HTTP/1.1；按自己的顺序重排请求头；补上语言服务不发的 `Accept: */*` 和 `Connection: keep-alive`；`Accept-Encoding` 保留语言服务的 `gzip`。
 - TLS 由 Bun 的 BoringSSL 完成，不是 Go 的 `crypto/tls`，TLS 指纹也就不同。
@@ -264,6 +270,7 @@ Windows 上 `~` 是 `%USERPROFILE%`，和 magpie 自己的配置目录一致。
 ## 开发
 
 ```sh
+npm run build:native                            # 固定 Go 1.27.4，重建六平台二进制；CI 也先跑它
 npm test                                         # node --test
 ~/.cache/magpie/bun/1.4.5/magpie-bun test ./test/  # 用 magpie 自带的 Bun 跑同一套测试（写 test/ 会连子项目的测试一起跑）
 AGY_NATIVE_ECHO=1 node daemon.mjs                # 手动运行端点，日志同时输出到终端

@@ -16,7 +16,7 @@
 
 支持 macOS、Linux 和 Windows。整条链路在 macOS 和 Windows 上验收过；Linux 上，插件自己的部分在 GitHub Actions 和服务器上验证过，还没配合 Antigravity 跑过，见[需要注意什么](#需要注意什么)。
 
-如果你介意 Google 能看出你的客户端和原版不同，就不适合用它，具体差异也在[需要注意什么](#需要注意什么)里。
+0.1.13 起，Google 流量改用 Go 转发，修掉了旧版 Bun 的 TLS 和附加请求头差异；仍不能保证 Google 把它当作原版客户端，具体边界见[需要注意什么](#需要注意什么)。
 
 ## 如何快速开始
 
@@ -97,7 +97,9 @@ Get-Content -Wait "$HOME\.config\magpie\agy-native\daemon.log"
 - **更新插件时**（`magpie plugin update`）：新版本的端点先启动，等旧端点手上的请求都跑完才接手，正在进行的任务不会被打断。如果 30 分钟里始终有请求在进行，旧端点到时也会让位，那时还没完成的请求会中断。
 - **Orchestrator 的取舍**：Google 下发的配置会让 Antigravity 把实验开关的刷新切到新的 AICode 服务。那条路不经过本地端点，几分钟后 magpie 模型就会从 Orchestrator 的候选名单里消失。为了保住名单，插件把 `use-aicode-mendel` 改为 false，让开关刷新继续走 Cloud Code。Google 能看到这个差异。用不到 Orchestrator 的话，把 `orchestrator` 设为 `off` 即可。
 - **账号风险**：
-  - 端点把 Antigravity 的请求转给 Google 时，是用它自己的 HTTP 客户端（magpie 自带的 Bun 的 `fetch`）重新发出的，不是语言服务自己的 Go 客户端。请求体和 Antigravity 带的请求头照原样转发，但连接本身不一样：TLS 库是 BoringSSL 而不是 Go 的，走 HTTP/1.1，请求头的顺序不同，还多了语言服务不发的 `Accept: */*` 和 `Connection: keep-alive`。你账号的每一个请求都是这样，不只是上一条的开关。
+  - 0.1.13 起，Google 请求由随包附带的 Go 1.27.4 客户端转发，而不是旧版 Bun 的 `fetch`。Go 不再自动加 `Accept: */*`、`Connection: keep-alive` 等头；TLS 使用 Go 的 `crypto/tls`，ALPN 限定为 HTTP/1.1。在本机 Antigravity 2.36.0 的隔离 HTTPS 采样中，密码套件、曲线、签名算法、TLS 扩展顺序与原版一致。原版用 Google 内部的 Go 1.28 构建，本插件用公开 Go 1.27.4，不能保证其他版本、平台或代理下也一致。
+  - 缺少对应平台的 Go 二进制或启动失败时，会回退到旧 Bun 转发，日志和健康检查会明确显示 `bun-fallback`；这时旧版 TLS 和附加请求头差异仍在。Go 进程已经接手的请求失败时不会改由 Bun 重放。
+  - 请求体和 Antigravity 带的请求头仍原样交给 Google，但 Go 会按 `net/http` 的规则重排普通请求头，不会保留 Bun 的任意顺序。
   - 在同一个会话里混用模型时，Google 还会看到不是它的模型生成的回合（见[隐私](#隐私)）。
   - 所以 Google 能分辨出这套组合和原版客户端，不能保证不被识别或限制。是否使用、是否符合服务条款，请自行判断。
 - **注入数量有上限**：默认最多注入 120 个条目。另外，magpie 默认只给这一行开放一部分模型，可以在 Agents 页调整。

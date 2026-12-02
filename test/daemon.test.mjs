@@ -64,6 +64,8 @@ test('switched off with no supervisor left, the endpoint takes its own block out
   const after = await health()
   assert.equal(after.pid, child.pid, 'it still serves the language servers started before')
   assert.equal(after.connected, false)
+  await waitFor(async () => (await health())?.googleTransport === 'go')
+  assert.equal((await health()).googleTransport, 'go', 'the real daemon uses Go, not a test-only module')
   const log = fs.readFileSync(path.join(data, 'daemon.log'), 'utf8')
   assert.match(log, /switched off in magpie: CLOUD_CODE_URL block taken out of .*\.zshrc/)
 })
