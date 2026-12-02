@@ -18,8 +18,9 @@
   - 移除 `index.mjs` 中的 `win32` 提前退出逻辑，适配带 `.exe` 后缀的登录 shell（如 Git Bash 的 `bash.exe`），修复 Windows 下的家目录与符号链接单元测试。
 
 ### 行为调整
-- **默认不修改 shell 配置（`shell` 默认改为 `off`）**（`26bc545`）：
-  - 默认不写入 `~/.zshrc` / `~/.bash_profile` 等文件，不碰终端 `agy`；需要给 `agy` 追加模型时可在插件选项中将 `shell` 设为 `all`。
+- **默认不修改 shell 配置（`shell` 默认改为 `off`），且 Windows 暂不对 `agy` CLI 注入**（`26bc545` 及后续更新）：
+  - 默认不写入 `~/.zshrc` / `~/.bash_profile` 等文件，不碰终端 `agy`。
+  - Windows 上仅面向 Antigravity 桌面 App 与 Antigravity IDE，在 [lib/supervisor.mjs](lib/supervisor.mjs) 中通过 `ALLOW_WINDOWS_SHELL_INJECTION = false` 禁用 Windows 的 shell 注入并保留扩展入口；如需在 Windows 上开放 `agy` CLI 注入，可自行 fork 后开启。
   - 同步 [package.json](package.json) 中的默认选项与 `optionsOf()` 保持一致。
 
 ### 性能与防掉线优化（`2e2e780`）

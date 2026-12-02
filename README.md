@@ -16,7 +16,7 @@
 - 你用过 magpie 内置的 Antigravity 接入（网关模式），但不想丢掉 Google 登录。网关模式下 Antigravity 不再连 Google，Google 自己的模型，以及 `/boost`、`/teamwork` 等账号功能都会消失。
 - 你希望长对话按模型真实的上下文窗口压缩，而不是被卡在 256K。
 
-目前支持 **macOS** 与 **Windows**（桌面 App 开箱即用，`agy` 按需开启）；Linux 还没验收。详见[需要注意什么](#需要注意什么)。
+目前支持 **macOS** 与 **Windows**（**Windows 当前仅支持 Antigravity 桌面 App 与 Antigravity IDE，暂不对 `agy` CLI 注入**；代码中保留了扩展入口，如需开放请自行 fork 后开启）；Linux 还没验收。详见[需要注意什么](#需要注意什么)。
 
 如果你介意 Google 能看出你的客户端和原版不同，就不适合用它，具体差异也在[需要注意什么](#需要注意什么)里。
 
@@ -34,7 +34,7 @@
    > 若仅在 macOS 上使用且希望跟随原版，也可直接安装上游 `github:hina1016/magpie-agy-native`。连不上 GitHub 的话，可以先把仓库下载到本地，再用 `magpie plugin add <本地路径>` 安装。
 
 3. 在 **Agents** 页打开 **Antigravity · native + magpie**。
-4. 完全退出并重启 Antigravity（Windows 上无需换图标，直接点原图标即可）；如需同时用于 `agy`，把插件选项 `shell` 设为 `all` 后新开终端。
+4. 完全退出并重启 Antigravity / Antigravity IDE（Windows 上无需换图标，直接点原图标即可）；macOS 如需同时用于 `agy`，把插件选项 `shell` 设为 `all` 后新开终端（Windows 暂不对 `agy` CLI 注入）。
 5. 打开 Antigravity 的模型选择器，Google 模型后面就是 magpie 的模型，带 `magpie` 标签。默认已自动排除本机 `agy-cli` 模型以防回环。
 
 **换注入的模型**：在 Agents 页这一行的「模型列表 → 筛选」里勾选，然后重启 Antigravity。
@@ -51,7 +51,7 @@ tail -f ~/.config/magpie/agy-native/daemon.log
 - **用上 magpie 的全部能力**：magpie 模型的请求交给 magpie 网关处理，所以 magpie 支持的服务商、订阅和路由组都能用，它的故障转移、用量统计和隐私脱敏也照常生效。对话、工具调用和推理档位都已实测可用；图片输入还没有单独测试。
 - **按真实窗口压缩上下文**：magpie 模型的压缩点跟着模型自己的上下文窗口走，不受 Antigravity 给 Google 系模型设的 256K 上限。例如窗口 92.2 万、输出 12.8 万的模型，约到 79 万 token 才压缩。
 - **Orchestrator**：magpie 模型可以选作编排模型，也可以选作执行模型；也能和 Google 模型混搭，比如 Gemini 规划、magpie 模型执行。
-- **终端里的 `agy` 同样生效**。
+- **终端里的 `agy`（仅 macOS 按需开启）**：Windows 仅支持桌面 App / IDE，暂不对 `agy` CLI 注入。
 - **不改 App**：不修改、不重签 Antigravity，它照常自动更新。关掉插件这一行，Antigravity 就回到直连 Google。
 - **省心**：本地端点是一个独立进程，magpie 的插件宿主重启不影响它；插件更新后，会自动换成新版本的端点，正在进行的请求不受影响。
 
@@ -62,7 +62,7 @@ tail -f ~/.config/magpie/agy-native/daemon.log
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
 | `port` | `47390` | 本地端点的端口，只监听 127.0.0.1。 |
-| `shell` | `off` | `off`（默认）：不改任何 shell 配置，终端里的 `agy` 照常直连 Google；`all`：所有交互式 shell 都导出 `CLOUD_CODE_URL`，终端里的 `agy` 也会追加模型；`app`：只对 Antigravity App 生效。 |
+| `shell` | `off` | `off`（默认）：不改任何 shell 配置，终端里的 `agy` 照常直连 Google；`all`：所有交互式 shell 都导出 `CLOUD_CODE_URL`，终端里的 `agy` 也会追加模型；`app`：只对 Antigravity App 生效。**注意：Windows 上已关闭 shell 注入（仅支持桌面 App / IDE），该项仅在 macOS / Linux 生效。** |
 | `windowsEnv` | `true` | Windows 专用：`true`（默认）时，打开插件行会自动把 `CLOUD_CODE_URL` 写入用户环境变量（`HKCU\Environment`）并广播刷新，直接点原图标重启 Antigravity 桌面 App 即可生效；关闭行或卸载插件后自动恢复原值。设为 `false` 可关闭，改用桌面启动器 `launch-windows.mjs`。 |
 | `maxEntries` | `120` | 最多注入多少个条目，每个推理档位算一个。 |
 | `orchestrator` | `both` | magpie 模型在 Orchestrator 里能担任的角色：`both`（编排和执行）、`executors`（只执行）、`off`（都不行，同时也不再保持开关刷新走 Cloud Code，见下文）。 |
@@ -77,8 +77,8 @@ tail -f ~/.config/magpie/agy-native/daemon.log
 
 - **平台**：已在 macOS（Apple Silicon）和 Windows 10 上验证。Linux 走的是同一条路径，但还没验收。
 - **Windows**：
-  - **桌面 App：已验证，默认通过用户环境变量自动生效。** Windows 上的桌面 App 会跳过登录 shell 解析（Antigravity IDE 1.107.0 的 `resolveShellEnv`），只继承启动时父进程的环境。`windowsEnv` 默认为 `true`：打开这一行后，插件会自动把 `CLOUD_CODE_URL` 写入用户环境变量（`HKCU\Environment`）并广播 `WM_SETTINGCHANGE`，重启原图标的 Antigravity 即可继承，不需要换图标；关闭这一行或卸载插件后会自动恢复原值（修改前会记录原值到 `~/.config/magpie/agy-native/windows-env.json`）。稳态巡检缓存同步状态，不反复拉起子进程；后台守护进程隐藏控制台窗口。注意：环境变量没有启动前健康检查，若发生断电或强杀进程可能残留，重新打开 magpie 或手动删除用户环境变量 `CLOUD_CODE_URL` 即可恢复。如果介意残留，可以把 `windowsEnv` 设为 `false`，改用仓库自带的启动器 `launch-windows.mjs` / `launch-windows.cmd`（支持 `Antigravity` 和 `Antigravity IDE`，启动前做健康检查，`node launch-windows.mjs --shortcut` 可建桌面快捷方式）。
-  - **终端里的 `agy`：已验证**（Windows 10，`SHELL=E:\Git\bin\bash.exe`，agy 1.5.21）：默认 `shell` 为 `off`，不改任何 shell 配置、`agy` 照常直连 Google。需要给 `agy` 也追加模型时，把 `shell` 设为 `all`（需登录 shell 为 bash、zsh 或 fish）。
+  - **仅支持 Antigravity 桌面 App 与 Antigravity IDE（已验证，默认通过用户环境变量自动生效）。** Windows 上的桌面 App 会跳过登录 shell 解析（Antigravity IDE 1.107.0 的 `resolveShellEnv`），只继承启动时父进程的环境。`windowsEnv` 默认为 `true`：打开这一行后，插件会自动把 `CLOUD_CODE_URL` 写入用户环境变量（`HKCU\Environment`）并广播 `WM_SETTINGCHANGE`，重启原图标的 Antigravity / Antigravity IDE 即可继承，不需要换图标；关闭这一行或卸载插件后会自动恢复原值（修改前会记录原值到 `~/.config/magpie/agy-native/windows-env.json`）。稳态巡检缓存同步状态，不反复拉起子进程；后台守护进程隐藏控制台窗口。注意：环境变量没有启动前健康检查，若发生断电或强杀进程可能残留，重新打开 magpie 或手动删除用户环境变量 `CLOUD_CODE_URL` 即可恢复。如果介意残留，可以把 `windowsEnv` 设为 `false`，改用仓库自带的启动器 `launch-windows.mjs` / `launch-windows.cmd`（支持 `Antigravity` 和 `Antigravity IDE`，启动前做健康检查，`node launch-windows.mjs --shortcut` 可建桌面快捷方式）。
+  - **终端里的 `agy` CLI：Windows 暂不注入（保留代码入口）。** 本仓库在 Windows 上仅面向 Antigravity 桌面 App 和 Antigravity IDE，暂不对 `agy` CLI 写入 shell 配置（即使把 `shell` 设为 `all` 也不会在 Windows 上改写 shell 配置文件）。相关逻辑与开关入口（[lib/supervisor.mjs](lib/supervisor.mjs) 中的 `ALLOW_WINDOWS_SHELL_INJECTION`）已保留，**如果你希望在 Windows 上开放 `agy` CLI 注入，请自行 fork 本仓库后开启。**
 - **依赖未公开的机制**：改道靠的是 Antigravity 语言服务认的环境变量 `CLOUD_CODE_URL`。Google 没有公开这个变量，新版本可能会去掉。去掉之后，插件只是不再生效，Antigravity 本身照常可用。
 - **与网关模式互斥**：magpie 内置的 Antigravity 那一行（网关模式）开着时，Antigravity 不连 Google，插件也就无从追加。
 - **会改 shell 配置**（默认不会：`shell` 的默认值是 `off`，设为 `all` 或 `app` 后才有下面这些）：

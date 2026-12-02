@@ -48,8 +48,9 @@ test('the row switched on starts the endpoint and the block; switched off takes 
   const logs = []
   const supervisor = startSupervisor({
     // "all" by name: the block is what this test is about, and not the default
-    // (optionsOf leaves shell profiles alone unless asked).
-    options: { port, upstream: 'http://127.0.0.1:9', shell: 'all' }, env, home, loginShell: '/bin/zsh',
+    // (optionsOf leaves shell profiles alone unless asked). Run as darwin since
+    // Windows intentionally disables shell-profile injection for agy CLI.
+    options: { port, upstream: 'http://127.0.0.1:9', shell: 'all' }, env, home, platform: 'darwin', loginShell: '/bin/zsh',
     execPath: process.execPath, checkEvery: 200, log: (level, message) => logs.push(`${level} ${message}`),
   })
   t.after(() => {
@@ -148,5 +149,35 @@ test('by default no shell profile is written, and agy is left alone', async t =>
     assert.equal(fs.existsSync(path.join(home, name)), false, `${name} is not made`)
   }
   assert.ok(!fs.existsSync(path.join(data, 'backups')), 'nothing is backed up, as nothing is changed')
+  assert.ok(!logs.some(line => line.includes('CLOUD_CODE_URL block written')), logs.join('\n'))
+})
+
+test('on Windows, shell profile injection for agy CLI is disabled even if shell is set to all', async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-home-'))
+  const bashProfile = path.join(home, '.bash_profile')
+  fs.writeFileSync(bashProfile, '# mine\n')
+  const state = path.join(home, '.config', 'magpie', 'agy-native.json')
+  const data = path.join(home, '.config', 'magpie', 'agy-native')
+  fs.mkdirSync(path.dirname(state), { recursive: true })
+  fs.writeFileSync(state, JSON.stringify({ enabled: true, gatewayUrl: 'http://127.0.0.1:9', gatewayKey: 'k', models: [{ id: 'a/b', name: 'B' }] }))
+  const port = await freePort()
+  const env = { PATH: process.env.PATH, HOME: home, USERPROFILE: home, AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data, AGY_NATIVE_WINDOWS_ENV: '0' }
+  const logs = []
+  const supervisor = startSupervisor({
+    options: { port, upstream: 'http://127.0.0.1:9', shell: 'all' }, env, home, platform: 'win32', loginShell: 'E:\\Git\\bin\\bash.exe',
+    execPath: process.execPath, checkEvery: 200, log: (level, message) => logs.push(`${level} ${message}`),
+  })
+  t.after(() => {
+    supervisor.stop()
+    try {
+      process.kill(Number(fs.readFileSync(path.join(data, 'daemon.pid'), 'utf8')))
+    } catch {}
+  })
+
+  const up = await waitFor(() => health(port))
+  assert.equal(up.connected, true)
+  await new Promise(r => setTimeout(r, 900))
+  assert.equal(fs.readFileSync(bashProfile, 'utf8'), '# mine\n', 'Windows must not inject into shell profiles for agy CLI')
+  assert.ok(!fs.existsSync(path.join(data, 'backups')), 'nothing is backed up on Windows')
   assert.ok(!logs.some(line => line.includes('CLOUD_CODE_URL block written')), logs.join('\n'))
 })

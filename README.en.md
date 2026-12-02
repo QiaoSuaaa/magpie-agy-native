@@ -16,7 +16,7 @@
 - You have tried magpie's built-in Antigravity integration (gateway mode) but want to keep your Google sign-in. In gateway mode Antigravity no longer talks to Google, so Google's own models and account features such as `/boost` and `/teamwork` go away.
 - You want long conversations compacted at the model's real context window instead of at 256K.
 
-Both **macOS** and **Windows** are supported (desktop app works out of the box on Windows; `agy` is opt-in via `shell: "all"`). Linux hasn't been tested end to end. See [Things to know](#things-to-know) for details.
+Both **macOS** and **Windows** are supported (**Windows currently supports Antigravity desktop App and Antigravity IDE only; `agy` CLI injection is disabled on Windows for now**, while keeping the hook in code for forks to opt in). Linux hasn't been tested end to end. See [Things to know](#things-to-know) for details.
 
 If you mind Google being able to tell your client from the stock one, this plugin is not for you. The differences are also under [Things to know](#things-to-know).
 
@@ -34,7 +34,7 @@ Requirements: Antigravity and magpie installed, with magpie running. Tested with
    > On macOS, if you prefer to track upstream directly, you can also install `github:hina1016/magpie-agy-native`. If GitHub can't be reached from magpie, download the repository first and install it with `magpie plugin add <local path>`.
 
 3. On the **Agents** page, turn on **Antigravity · native + magpie**.
-4. Fully quit and restart Antigravity (on Windows, launch it from its normal icon — no shortcut changes needed). To also enable `agy` in a terminal, set `shell` to `all` and open a new terminal.
+4. Fully quit and restart Antigravity / Antigravity IDE (on Windows, launch it from its normal icon — no shortcut changes needed). On macOS, to also enable `agy` in a terminal, set `shell` to `all` and open a new terminal (on Windows, `agy` CLI injection is disabled for now).
 5. Open Antigravity's model picker: magpie's models come after Google's, tagged `magpie`. Local `agy-cli` models are excluded automatically by default to prevent feedback loops.
 
 **To change which models are added**: tick them in the row's model list filter on the Agents page, then restart Antigravity.
@@ -51,7 +51,7 @@ tail -f ~/.config/magpie/agy-native/daemon.log
 - **All of magpie behind it**: requests for magpie's models are served by magpie's gateway, so every provider, subscription and routing group magpie supports works, and its failover, usage tracking and privacy redaction apply as usual. Chat, tool calls and reasoning levels have been tested; image input has not been tested on its own.
 - **Compaction at the real window**: a magpie model is compacted at its own context window, not at the 256K cap Antigravity puts on Google-hosted models. A model with a 922K window and 128K of output, for example, is compacted at about 790K tokens.
 - **Orchestrator**: a magpie model can be the orchestrator model or the executor model, and can be mixed with Google's: Gemini plans, say, and a magpie model carries the plan out.
-- **`agy` in the terminal too**.
+- **`agy` in the terminal (opt-in on macOS only)**: Windows currently targets the desktop App / IDE only and does not inject into `agy` CLI.
 - **No change to the app**: Antigravity is not modified or re-signed, and it keeps updating itself. Turn the row off and Antigravity goes straight to Google again.
 - **Low upkeep**: the local endpoint is a process of its own, so a restart of magpie's plugin host doesn't take it down, and after a plugin update it is replaced by the new version without cutting off requests in flight.
 
@@ -62,7 +62,7 @@ Set them with `magpie plugin options magpie-agy-native '{…}'`, or with Options
 | Option | Default | Description |
 | --- | --- | --- |
 | `port` | `47390` | Port of the local endpoint, which listens on 127.0.0.1 only. |
-| `shell` | `off` | `off` (the default): no shell profile is changed, and `agy` in a terminal goes to Google as before; `all`: every interactive shell exports `CLOUD_CODE_URL`, so `agy` in a terminal gets the models too; `app`: the Antigravity app only. |
+| `shell` | `off` | `off` (the default): no shell profile is changed, and `agy` in a terminal goes to Google as before; `all`: every interactive shell exports `CLOUD_CODE_URL`, so `agy` in a terminal gets the models too; `app`: the Antigravity app only. **Note: shell injection is disabled on Windows (desktop App / IDE only); this option applies on macOS / Linux.** |
 | `windowsEnv` | `true` | Windows only: when `true` (the default), turning on the row sets `CLOUD_CODE_URL` in the Windows user environment (`HKCU\Environment`) and broadcasts `WM_SETTINGCHANGE`, so restarting Antigravity from its normal icon picks it up; turning the row off or removing the plugin restores the previous value. Set to `false` to disable and use `launch-windows.mjs` instead. |
 | `maxEntries` | `120` | The most entries to add; each reasoning level counts as one. |
 | `orchestrator` | `both` | The Orchestrator roles magpie models can take: `both` (orchestrator and executor), `executors` (executor only), or `off` (neither; flag polls are then no longer kept on Cloud Code, see below). |
@@ -77,8 +77,8 @@ How it works, in detail: [docs/DESIGN.md](docs/DESIGN.md) (in Chinese).
 
 - **Platforms**: verified on macOS (Apple Silicon) and Windows 10. Linux takes the same route but hasn't been tested end to end.
 - **Windows**:
-  - **The desktop app: verified, enabled automatically via Windows user environment.** On Windows the desktop app skips login-shell resolution (`resolveShellEnv` in Antigravity IDE 1.107.0) and inherits its environment from its parent process. With `windowsEnv` set to `true` (the default), turning on the row writes `CLOUD_CODE_URL` into `HKCU\Environment` and broadcasts `WM_SETTINGCHANGE`, so restarting Antigravity from its normal icon picks it up with no shortcut changes; turning the row off or removing the plugin restores the previous value (backed up in `~/.config/magpie/agy-native/windows-env.json`). Steady-state ticks cache sync state with zero child-process overhead, and the background daemon runs with `windowsHide: true`. Note: user environment variables have no pre-launch health check, so a power loss or force-killed process can leave a stale value behind until magpie is started again or `CLOUD_CODE_URL` is removed manually. If you prefer health-checked launches without touching `HKCU\Environment`, set `windowsEnv` to `false` and use `launch-windows.mjs` / `launch-windows.cmd` (supports both `Antigravity` and `Antigravity IDE`; `node launch-windows.mjs --shortcut` creates Desktop shortcuts).
-  - **`agy` in a terminal: verified** (Windows 10, `SHELL=E:\Git\bin\bash.exe`, agy 1.5.21): `shell` defaults to `off`, so no shell profile is changed and `agy` goes to Google as before. Set `shell` to `all` if you also want `agy` in bash, zsh or fish to include magpie's models.
+  - **Antigravity desktop App & Antigravity IDE only (verified, enabled automatically via Windows user environment).** On Windows the desktop app skips login-shell resolution (`resolveShellEnv` in Antigravity IDE 1.107.0) and inherits its environment from its parent process. With `windowsEnv` set to `true` (the default), turning on the row writes `CLOUD_CODE_URL` into `HKCU\Environment` and broadcasts `WM_SETTINGCHANGE`, so restarting Antigravity / Antigravity IDE from its normal icon picks it up with no shortcut changes; turning the row off or removing the plugin restores the previous value (backed up in `~/.config/magpie/agy-native/windows-env.json`). Steady-state ticks cache sync state with zero child-process overhead, and the background daemon runs with `windowsHide: true`. Note: user environment variables have no pre-launch health check, so a power loss or force-killed process can leave a stale value behind until magpie is started again or `CLOUD_CODE_URL` is removed manually. If you prefer health-checked launches without touching `HKCU\Environment`, set `windowsEnv` to `false` and use `launch-windows.mjs` / `launch-windows.cmd` (supports both `Antigravity` and `Antigravity IDE`; `node launch-windows.mjs --shortcut` creates Desktop shortcuts).
+  - **`agy` CLI in a terminal: not injected on Windows for now (hook preserved in code).** On Windows this fork intentionally targets Antigravity desktop App and Antigravity IDE only, and does not write shell profile blocks for `agy` CLI (even if `shell` is set to `all`). The hook (`ALLOW_WINDOWS_SHELL_INJECTION` in [lib/supervisor.mjs](lib/supervisor.mjs)) is kept intact — **if you want to enable `agy` CLI injection on Windows, please fork this repository and turn it on yourself.**
 - **An undocumented mechanism**: the rerouting relies on `CLOUD_CODE_URL`, an environment variable Antigravity's language server honors. Google doesn't document it, and a later version may drop it. If that happens, the plugin just stops having an effect; Antigravity itself keeps working.
 - **Not together with gateway mode**: while magpie's built-in Antigravity row (gateway mode) is on, Antigravity doesn't talk to Google, so there is no Google catalogue to add to.
 - **It changes your shell profile** (not by default: `shell` is `off` unless you set it to `all` or `app`, and the following applies only then):
