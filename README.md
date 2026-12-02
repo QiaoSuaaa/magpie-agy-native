@@ -14,16 +14,16 @@
 - 你用过 magpie 内置的 Antigravity 接入（网关模式），但不想丢掉 Google 登录。网关模式下 Antigravity 不再连 Google，Google 自己的模型，以及 `/boost`、`/teamwork` 等账号功能都会消失。
 - 你希望长对话按模型真实的上下文窗口压缩，而不是被卡在 256K。
 
-目前只支持 macOS：Linux 还没验收，Windows 暂不支持，原因见[需要注意什么](#需要注意什么)。
+目前支持 macOS；Windows 上只有终端里的 `agy` 生效，桌面 App 还不生效。Linux 还没验收。详见[需要注意什么](#需要注意什么)。
 
 如果你介意 Google 能看出你的客户端和原版不同，就不适合用它，具体差异也在[需要注意什么](#需要注意什么)里。
 
 ## 如何快速开始
 
-前提：macOS，已安装 Antigravity 和 magpie，且 magpie 正在运行。已验证的版本：Antigravity 2.36.0、agy 1.5.20、magpie 0.1.5195。
+前提：已安装 Antigravity 和 magpie，且 magpie 正在运行。已验证的版本：macOS 上是 Antigravity 2.36.0、agy 1.5.20、magpie 0.1.5195；Windows 10 上是 agy 1.5.21、magpie 自带的 Bun 1.4.5。
 
 1. 如果 magpie 的 **Agents** 页里，内置的 **Antigravity** 那一行是打开的，先关掉它。
-2. 安装插件。`magpie` 不在 PATH 里时，改用 `/Applications/magpie.app/Contents/MacOS/magpie`：
+2. 安装插件。`magpie` 不在 PATH 里时，macOS 上改用 `/Applications/magpie.app/Contents/MacOS/magpie`，Windows 上改用 `%LOCALAPPDATA%\Programs\magpie\magpie.com`：
 
    ```sh
    magpie plugin add github:hina1016/magpie-agy-native
@@ -71,7 +71,12 @@ tail -f ~/.config/magpie/agy-native/daemon.log
 
 ## 需要注意什么
 
-- **平台**：只在 macOS（Apple Silicon）上验证过。Linux 走的是同一条路径，但还没验收。Windows 暂不支持：插件通过 shell 配置文件把 `CLOUD_CODE_URL` 交给 Antigravity，而 Windows 上的 Antigravity 不从 shell 读取环境，需要换一种传入方式，这部分还没做。
+- **平台**：只在 macOS（Apple Silicon）上做过完整验收。Linux 走的是同一条路径，但还没验收。
+- **Windows**：这一版只对终端里的 `agy` 生效，对桌面 App 不生效。`agy` 需要登录 shell 是 bash、zsh 或 fish，比如装了 Git Bash 并且 `SHELL` 指向它的机器。
+  - **终端里的 `agy`：已验证**（Windows 10，`SHELL=E:\Git\bin\bash.exe`，agy 1.5.21）：`agy models` 里 Google 的条目原样保留、magpie 的条目追加在后；本地端点能启动；配置块写进 `~/.bash_profile`，登录 shell 据此解析出 `CLOUD_CODE_URL`；端点不在线时解析为空；关掉这一行后文件恢复原样。
+  - **桌面 App：不生效。** App 解析环境时先判断平台，Windows 上直接跳过登录 shell 这一步，只用它启动时从父进程继承的环境（Antigravity IDE 1.107.0 的 `resolveShellEnv`）。所以配置块对它没有作用。要让桌面 App 也用上，需要另一种传入方式（比如在启动 App 前把 `CLOUD_CODE_URL` 放进它的环境），这一版没有做。
+  - **登录 shell 是 PowerShell 的机器不生效**：插件只写 sh 和 fish 的配置文件。这种机器上配置块无处可写，`agy` 照常直连 Google，不会多出 magpie 的模型。
+  - **不写注册表**：插件的配置块每次启动都先做健康检查，端点不在就什么都不导出。用户环境变量（`HKCU\Environment`）没有这层检查，所以插件不往那里写。
 - **依赖未公开的机制**：改道靠的是 Antigravity 语言服务认的环境变量 `CLOUD_CODE_URL`。Google 没有公开这个变量，新版本可能会去掉。去掉之后，插件只是不再生效，Antigravity 本身照常可用。
 - **与网关模式互斥**：magpie 内置的 Antigravity 那一行（网关模式）开着时，Antigravity 不连 Google，插件也就无从追加。
 - **会改 shell 配置**：

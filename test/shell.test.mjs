@@ -108,18 +108,37 @@ test('withoutBlock with a port takes out only the block that points at it', () =
   assert.equal(withoutBlock(text, 47390), '# mine\n')
 })
 
-test('applyBlock writes through a linked profile, keeps a backup, and takes the block out', () => {
-  const dir = tmp()
+// A file symlink needs elevation or Developer Mode on Windows, which a test
+// can't assume; a directory junction needs neither, and is how a profile is
+// linked there (the folder holding it is). Either way the profile is reached
+// through a link, and written where it points.
+const linkedProfile = dir => {
   const real = path.join(dir, 'dotfiles', 'zshrc')
   fs.mkdirSync(path.dirname(real))
   fs.writeFileSync(real, 'alias ll="ls -l"', { mode: 0o640 })
-  const link = path.join(dir, '.zshrc')
-  fs.symlinkSync(real, link)
+  let link
+  if (process.platform === 'win32') {
+    fs.mkdirSync(path.join(dir, 'home'))
+    fs.symlinkSync(path.dirname(real), path.join(dir, 'home', 'dotfiles'), 'junction')
+    link = path.join(dir, 'home', 'dotfiles', 'zshrc')
+  } else {
+    link = path.join(dir, '.zshrc')
+    fs.symlinkSync(real, link)
+  }
+  return { real, link }
+}
+
+test('applyBlock writes through a linked profile, keeps a backup, and takes the block out', t => {
+  const dir = tmp()
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const { real, link } = linkedProfile(dir)
   const backups = path.join(dir, 'backups')
   assert.equal(applyBlock(link, blockFor('sh', 47390), backups), true)
-  assert.ok(fs.lstatSync(link).isSymbolicLink(), 'the link is kept')
+  if (process.platform === 'win32') assert.ok(fs.lstatSync(path.dirname(link)).isSymbolicLink(), 'the junction is kept')
+  else assert.ok(fs.lstatSync(link).isSymbolicLink(), 'the link is kept')
   assert.match(fs.readFileSync(real, 'utf8'), /CLOUD_CODE_URL/)
-  assert.equal(fs.statSync(real).mode & 0o777, 0o640)
+  // Windows files have no POSIX permission bits: Node reports 0o666 for every one.
+  if (process.platform !== 'win32') assert.equal(fs.statSync(real).mode & 0o777, 0o640)
   assert.equal(applyBlock(link, blockFor('sh', 47390), backups), false)
   assert.equal(fs.readdirSync(backups).length, 1)
   assert.equal(applyBlock(link, undefined, backups, { port: 47391 }), false, "another port's endpoint leaves it")
@@ -162,4 +181,22 @@ test('profilesFor picks the login shell profile and any other shell profile that
   fs.writeFileSync(path.join(home, '.bash_profile'), '')
   assert.deepEqual(profilesFor(home, '/bin/zsh', {}).map(p => [path.basename(p.file), p.kind]),
     [['.zshrc', 'sh'], ['.bash_profile', 'sh'], ['config.fish', 'fish']])
+})
+
+// Windows names its executables with .exe, so $SHELL there is "E:\Git\bin\bash.exe"
+// or "bash.exe": left in the comparison, bash isn't recognised, and a machine with
+// a .zshrc from another shell gets the block in .zshrc alone, which its bash never
+// reads.
+test('profilesFor knows a login shell named with .exe, as on Windows', () => {
+  const home = tmp()
+  fs.writeFileSync(path.join(home, '.zshrc'), '# from a zsh that is not the login shell\n')
+  const files = shell => profilesFor(home, shell, {}).map(p => [path.basename(p.file), p.kind])
+  assert.deepEqual(files('E:\\Git\\bin\\bash.exe'), [['.zshrc', 'sh'], ['.bash_profile', 'sh']])
+  assert.deepEqual(files('C:\\msys64\\usr\\bin\\bash.EXE'), [['.zshrc', 'sh'], ['.bash_profile', 'sh']])
+  assert.deepEqual(files('zsh.exe'), [['.zshrc', 'sh']])
+  // A PowerShell, or no shell at all, names none: only profiles already there are picked.
+  assert.deepEqual(files('C:\\Program Files\\PowerShell\\7\\pwsh.exe'), [['.zshrc', 'sh']])
+  assert.deepEqual(files(''), [['.zshrc', 'sh']])
+  // .exe comes off any shell's name: a fish there is a fish.
+  assert.deepEqual(files('C:\\git\\usr\\bin\\fish.exe'), [['.zshrc', 'sh'], ['config.fish', 'fish']])
 })

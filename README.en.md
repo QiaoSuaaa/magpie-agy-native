@@ -14,16 +14,16 @@
 - You have tried magpie's built-in Antigravity integration (gateway mode) but want to keep your Google sign-in. In gateway mode Antigravity no longer talks to Google, so Google's own models and account features such as `/boost` and `/teamwork` go away.
 - You want long conversations compacted at the model's real context window instead of at 256K.
 
-Only macOS is supported for now: Linux hasn't been tested end to end, and Windows is not supported yet. See [Things to know](#things-to-know) for why.
+macOS is supported for now. On Windows only `agy` in a terminal works: the desktop app doesn't yet. Linux hasn't been tested end to end. See [Things to know](#things-to-know) for why.
 
 If you mind Google being able to tell your client from the stock one, this plugin is not for you. The differences are also under [Things to know](#things-to-know).
 
 ## Quick start
 
-Requirements: macOS, with Antigravity and magpie installed and magpie running. Tested with Antigravity 2.36.0, agy 1.5.20 and magpie 0.1.5195.
+Requirements: Antigravity and magpie installed, with magpie running. Tested with Antigravity 2.36.0, agy 1.5.20 and magpie 0.1.5195 on macOS; with agy 1.5.21 and magpie's own Bun 1.4.5 on Windows 10.
 
 1. If the built-in **Antigravity** row on magpie's **Agents** page is on, turn it off.
-2. Install the plugin. If `magpie` is not on your PATH, use `/Applications/magpie.app/Contents/MacOS/magpie`:
+2. Install the plugin. If `magpie` is not on your PATH, use `/Applications/magpie.app/Contents/MacOS/magpie` on macOS, `%LOCALAPPDATA%\Programs\magpie\magpie.com` on Windows:
 
    ```sh
    magpie plugin add github:hina1016/magpie-agy-native
@@ -71,7 +71,12 @@ How it works, in detail: [docs/DESIGN.md](docs/DESIGN.md) (in Chinese).
 
 ## Things to know
 
-- **Platforms**: tested on macOS (Apple Silicon) only. Linux takes the same route but hasn't been tested end to end. Windows is not supported yet: the plugin hands `CLOUD_CODE_URL` to Antigravity through shell profiles, and Antigravity on Windows doesn't take its environment from a shell, so it needs another way in, which hasn't been built.
+- **Platforms**: tested end to end on macOS (Apple Silicon) only. Linux takes the same route but hasn't been tested end to end.
+- **Windows**: in this version only `agy` in a terminal works; the desktop app doesn't. `agy` needs a bash, zsh or fish as its login shell, as on a machine with Git Bash installed and `SHELL` pointing at it.
+  - **`agy` in a terminal: verified** (Windows 10, `SHELL=E:\Git\bin\bash.exe`, agy 1.5.21): in `agy models` Google's entries are kept as they are and magpie's come after them; the local endpoint starts; the block is written to `~/.bash_profile`, and a login shell resolves `CLOUD_CODE_URL` from it; with the endpoint down it resolves to nothing; switched off, the file is back as it was.
+  - **The desktop app: doesn't work.** Before resolving an environment the app checks the platform, and on Windows it skips the login-shell step and keeps only the environment it inherited from its parent process when it started (`resolveShellEnv` in Antigravity IDE 1.107.0). So the block does nothing for it. Making the desktop app work needs another way in (for instance putting `CLOUD_CODE_URL` into its environment before it starts), which this version doesn't have.
+  - **A machine whose login shell is a PowerShell gets nothing**: the plugin writes sh and fish profiles only. There is nowhere to put the block, and `agy` goes to Google as before, with no magpie models added.
+  - **The registry is left alone**: the plugin's block makes a health check at every start and exports nothing when the endpoint is down. The user environment (`HKCU\Environment`) has no such check, so the plugin writes nothing there.
 - **An undocumented mechanism**: the rerouting relies on `CLOUD_CODE_URL`, an environment variable Antigravity's language server honors. Google doesn't document it, and a later version may drop it. If that happens, the plugin just stops having an effect; Antigravity itself keeps working.
 - **Not together with gateway mode**: while magpie's built-in Antigravity row (gateway mode) is on, Antigravity doesn't talk to Google, so there is no Google catalogue to add to.
 - **It changes your shell profile**:

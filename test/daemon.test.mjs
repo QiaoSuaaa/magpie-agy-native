@@ -46,7 +46,11 @@ test('switched off with no supervisor left, the endpoint takes its own block out
   const theirs = withBlock('# theirs\n', blockFor('sh', port + 1))
   fs.writeFileSync(profile, theirs)
 
-  const env = { PATH: process.env.PATH, HOME: home, AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data, AGY_NATIVE_CHECK_MS: '100' }
+  // os.homedir() reads HOME on macOS and Linux, USERPROFILE on Windows (and not
+  // HOME): set both, or on Windows the daemon looks in the real home directory.
+  const env = {
+    PATH: process.env.PATH, HOME: home, USERPROFILE: home, AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data, AGY_NATIVE_CHECK_MS: '100',
+  }
   const child = spawn(process.execPath, [DAEMON], { env, stdio: 'ignore' })
   t.after(() => child.kill())
   const health = () => request(`http://127.0.0.1:${port}/__agy-native/health`).then(r => r.json()).catch(() => undefined)
