@@ -91,7 +91,7 @@ test('an endpoint asked to hand over finishes its requests, and goes only once i
   await new Promise(resolve => google.listen(0, '127.0.0.1', resolve))
   const port = await freePort()
   fs.writeFileSync(path.join(data, 'options.json'), JSON.stringify({ port, upstream: `http://127.0.0.1:${google.address().port}` }))
-  const env = { PATH: process.env.PATH, HOME: home, AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data }
+  const env = { PATH: process.env.PATH, HOME: home, USERPROFILE: home, AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data, AGY_NATIVE_WINDOWS_ENV: '0' }
   const children = []
   const start = () => {
     const child = spawn(process.execPath, [DAEMON], { env, stdio: 'ignore' })

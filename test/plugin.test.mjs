@@ -60,13 +60,17 @@ test('the log is stamped in local time', () => {
   assert.equal(localStamp(new Date(2026, 10, 29, 15, 7, 3, 9)), '2026-11-29 15:07:03.009')
 })
 
-test('package.json default options agree with optionsOf (shell off, agy-cli excluded)', () => {
+test('package.json default options agree with optionsOf (shell off, windowsEnv on, agy-cli excluded)', () => {
   const pkg = JSON.parse(read('package.json'))
   const defaults = optionsOf()
   assert.equal(defaults.shell, 'off')
+  assert.equal(defaults.windowsEnv, true)
   assert.deepEqual(defaults.excludeProviders, ['agy-cli'])
   assert.equal(pkg.magpie.options.shell, defaults.shell)
+  assert.equal(pkg.magpie.options.windowsEnv, defaults.windowsEnv)
   assert.deepEqual(pkg.magpie.options.excludeProviders, defaults.excludeProviders)
+  assert.equal(optionsOf({ windowsEnv: false }).windowsEnv, false)
+  assert.equal(optionsOf({ windowsEnv: 'no' }).windowsEnv, true)
   assert.deepEqual(optionsOf({ excludeProviders: [] }).excludeProviders, [])
   assert.deepEqual(optionsOf({ excludeProviders: [' AGY-CLI ', 'trae-cn', 'agy-cli'] }).excludeProviders, ['agy-cli', 'trae-cn'])
 })

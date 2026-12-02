@@ -49,7 +49,7 @@ test('switched off with no supervisor left, the endpoint takes its own block out
   // os.homedir() reads HOME on macOS and Linux, USERPROFILE on Windows (and not
   // HOME): set both, or on Windows the daemon looks in the real home directory.
   const env = {
-    PATH: process.env.PATH, HOME: home, USERPROFILE: home, AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data, AGY_NATIVE_CHECK_MS: '100',
+    PATH: process.env.PATH, HOME: home, USERPROFILE: home, AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data, AGY_NATIVE_CHECK_MS: '100', AGY_NATIVE_WINDOWS_ENV: '0',
   }
   const child = spawn(process.execPath, [DAEMON], { env, stdio: 'ignore' })
   t.after(() => child.kill())

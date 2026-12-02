@@ -36,6 +36,7 @@
     "options": {
       "port": 47390,
       "shell": "off",
+      "windowsEnv": true,
       "maxEntries": 120,
       "orchestrator": "both",
       "excludeProviders": ["agy-cli"],

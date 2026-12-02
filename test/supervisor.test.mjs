@@ -44,7 +44,7 @@ test('the row switched on starts the endpoint and the block; switched off takes 
   fs.mkdirSync(path.dirname(state), { recursive: true })
   fs.writeFileSync(state, JSON.stringify({ enabled: true, gatewayUrl: 'http://127.0.0.1:9', gatewayKey: 'k', models: [{ id: 'a/b', name: 'B' }] }))
   const port = await freePort()
-  const env = { PATH: process.env.PATH, HOME: home, AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data }
+  const env = { PATH: process.env.PATH, HOME: home, USERPROFILE: home, AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data, AGY_NATIVE_WINDOWS_ENV: '0' }
   const logs = []
   const supervisor = startSupervisor({
     // "all" by name: the block is what this test is about, and not the default
@@ -85,7 +85,7 @@ test('options changed: the endpoint hands over to a new one instead of being sto
   fs.mkdirSync(path.dirname(state), { recursive: true })
   fs.writeFileSync(state, JSON.stringify({ enabled: true, gatewayUrl: 'http://127.0.0.1:9', gatewayKey: 'k', models: [] }))
   const port = await freePort()
-  const env = { PATH: process.env.PATH, HOME: home, AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data }
+  const env = { PATH: process.env.PATH, HOME: home, USERPROFILE: home, AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data, AGY_NATIVE_WINDOWS_ENV: '0' }
   const logs = []
   const start = options => startSupervisor({
     options, env, home, loginShell: '/bin/zsh', execPath: process.execPath, checkEvery: 200,
@@ -125,7 +125,7 @@ test('by default no shell profile is written, and agy is left alone', async t =>
   fs.mkdirSync(path.dirname(state), { recursive: true })
   fs.writeFileSync(state, JSON.stringify({ enabled: true, gatewayUrl: 'http://127.0.0.1:9', gatewayKey: 'k', models: [{ id: 'a/b', name: 'B' }] }))
   const port = await freePort()
-  const env = { PATH: process.env.PATH, HOME: home, USERPROFILE: home, AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data }
+  const env = { PATH: process.env.PATH, HOME: home, USERPROFILE: home, AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data, AGY_NATIVE_WINDOWS_ENV: '0' }
   const logs = []
   const supervisor = startSupervisor({
     options: { port, upstream: 'http://127.0.0.1:9' }, env, home, loginShell: '/bin/zsh',

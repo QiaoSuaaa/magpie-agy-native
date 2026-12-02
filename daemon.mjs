@@ -10,6 +10,7 @@ import { randomBytes } from 'node:crypto'
 import { createProxy } from './lib/proxy.mjs'
 import { claimSuccession, waitingSuccessor, DRAIN_MS } from './lib/handover.mjs'
 import { allProfiles, applyBlock } from './lib/shell.mjs'
+import { syncWindowsEnvironment } from './lib/windows-env.mjs'
 import { askLocal } from './lib/local.mjs'
 import { NAME, VERSION, HEALTH_PATH, stateFile, dataDir, readJSON, makeLogger, connected, optionsOf } from './lib/paths.mjs'
 
@@ -140,9 +141,11 @@ log('info', `${NAME} ${VERSION} (pid ${process.pid}) on 127.0.0.1:${options.port
   (from ? `, taking over from ${from.version} (pid ${from.pid})` : ''))
 fs.writeFileSync(path.join(dir, 'daemon.pid'), String(process.pid))
 
-// Takes the shell block that points at this endpoint out of the profiles. The
-// supervisor does that as soon as the row goes off, but it isn't there to do it when
-// the plugin is removed and magpie's plugin host starts again first.
+// Takes the shell block and Windows user environment entry that point at this
+// endpoint back out. The supervisor does that as soon as the row goes off, but
+// it isn't there to do it when the plugin is removed and magpie's plugin host
+// starts again first.
+let restoringWinEnv
 function takeOutBlocks() {
   const backups = path.join(dir, 'backups')
   for (const { file: profile } of allProfiles(os.homedir(), process.env)) {
@@ -152,20 +155,27 @@ function takeOutBlocks() {
       log('error', `could not update ${profile}: ${error.message}`)
     }
   }
+  restoringWinEnv ??= syncWindowsEnvironment({ enabled: false, port: options.port, dir })
+    .then(message => { if (message) log('info', `switched off in magpie: ${message}`) })
+    .catch(error => log('error', `could not restore the Windows user environment: ${error.message}`))
+    .finally(() => { restoringWinEnv = undefined })
+  return restoringWinEnv
 }
 
 // Switched off in magpie: keep serving language servers started before, then go. The
 // block goes once the row has been off for two checks in a row, or as the endpoint
 // goes, whichever is first.
 let offChecks = 0
-setInterval(() => {
+setInterval(async () => {
   if (connected(readJSON(file, {}))) {
     offChecks = 0
     return
   }
   offChecks++
   const idle = Date.now() - Math.max(proxy.stats.lastRequest, proxy.stats.started)
-  if (offChecks === 2 || idle > IDLE_MS) takeOutBlocks()
+  if (offChecks === 2 || idle > IDLE_MS) {
+    await Promise.race([takeOutBlocks(), new Promise(r => setTimeout(r, 5000))])
+  }
   if (idle > IDLE_MS) stop('switched off in magpie, and idle')
 }, CHECK_MS)
 process.on('SIGTERM', () => stop('SIGTERM'))
