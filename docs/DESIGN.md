@@ -271,7 +271,7 @@ AGY_NATIVE_ECHO=1 node daemon.mjs                # 手动运行端点，日志�
 
 - `AGY_NATIVE_STATE`、`AGY_NATIVE_DATA`、`AGY_NATIVE_PORT` 可以把端点的文件和端口改到别处；`AGY_NATIVE_CHECK_MS` 缩短端点检查这一行开关的间隔（默认 1 分钟），`AGY_NATIVE_GONE_MS`、`AGY_NATIVE_RETIRE_MS` 缩短 magpie 不在时端点退出前等的时间（默认 2 分钟和 30 分钟），供测试用。手动运行的端点没有看护进程检查它，空闲 30 分钟后也会退出。
 - 测试里用本地起的假 Google 和假 magpie 跑完整链路，不连外网。
-- GitHub Actions（`.github/workflows/platforms.yml`）在 ubuntu、windows、macos 上，用 node 和 magpie 用的 Bun 1.4.5 各跑一遍同一套测试（Ubuntu 上装 zsh 和 fish，让每种代码段都真正跑一遍），并检查交接依赖的两件事：端口被占时第二个进程拿到 `EADDRINUSE`、端点在启动它的进程退出后还活着（`test/platform/`）；Windows 上再跑 `windows-env.ps1`。这些检查不涉及 Antigravity 和 magpie 本身。插件这一侧在 Linux 服务器（容器里的 magpie）和 Windows 11 真机上配合 magpie 跑过，Linux、Windows 上配合 Antigravity 的生成还没验收。
+- GitHub Actions（`.github/workflows/platforms.yml`）在 ubuntu、windows、macos 上，用 node 和 magpie 用的 Bun 1.4.5 各跑一遍同一套测试（Ubuntu 上装 zsh 和 fish，让每种代码段都真正跑一遍），并检查交接依赖的两件事：端口被占时第二个进程拿到 `EADDRINUSE`、端点在启动它的进程退出后还活着（`test/platform/`）；Windows 上再跑 `windows-env.ps1`。这些检查不涉及 Antigravity 和 magpie 本身。Windows 11 真机上验收了整条链路（Antigravity App 2.37.0、magpie 0.1.5356）：语言服务拿到 `CLOUD_CODE_URL`，目录里加上了 magpie 的条目，Google 和 magpie 的回合都有回复。Linux 上只在服务器（容器里的 magpie）上配合 magpie 跑过插件这一侧，配合 Antigravity 的生成还没验收。
 - 对着真实的语言服务验收时，在另一个端口起一个测试端点，再用 `CLOUD_CODE_URL=http://127.0.0.1:<端口> agy models` 看目录。agy 现在把登录信息存在钥匙串里，而钥匙串的查找路径跟着 `HOME` 走，所以不能换一个临时 `HOME` 来隔离 agy。
 - 生成请求可以不经过语言服务，直接向测试端点 POST `v1internal:streamGenerateContent?alt=sse`：magpie 的条目不需要 Google 令牌。
 

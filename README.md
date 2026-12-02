@@ -14,7 +14,7 @@
 - 你用过 magpie 内置的 Antigravity 接入（网关模式），但不想丢掉 Google 登录。网关模式下 Antigravity 不再连 Google，Google 自己的模型，以及 `/boost`、`/teamwork` 等账号功能都会消失。
 - 你希望长对话按模型真实的上下文窗口压缩，而不是被卡在 256K。
 
-支持 macOS、Linux 和 Windows。整条链路只在 macOS 上验收过；Linux 和 Windows 上，插件自己的部分在 GitHub Actions 上验证过，还没在真机上配合 Antigravity 跑过，见[需要注意什么](#需要注意什么)。
+支持 macOS、Linux 和 Windows。整条链路在 macOS 和 Windows 上验收过；Linux 上，插件自己的部分在 GitHub Actions 和服务器上验证过，还没配合 Antigravity 跑过，见[需要注意什么](#需要注意什么)。
 
 如果你介意 Google 能看出你的客户端和原版不同，就不适合用它，具体差异也在[需要注意什么](#需要注意什么)里。
 
@@ -77,7 +77,7 @@ Get-Content -Wait "$HOME\.config\magpie\agy-native\daemon.log"
 
 ## 需要注意什么
 
-- **平台**：整条链路只在 macOS（Apple Silicon）上验收过。Linux 和 Windows 上，GitHub Actions 用 node 和 magpie 用的 Bun 跑了全部测试，也验证了插件依赖的系统行为（同一端口只能有一个端点、端点不随 magpie 的插件宿主退出、Windows 的易失环境变量能传给之后启动的程序）。插件这一侧也在 Linux 服务器和 Windows 11 真机上配合 magpie 跑过：端点、shell 配置块或环境变量、经端点转给 magpie 的请求都正常，但还没配合 Antigravity 生成过。遇到问题欢迎提 issue。
+- **平台**：整条链路在 macOS（Apple Silicon）和 Windows 11 上验收过。在 Windows 上，Antigravity App 2.37.0 列出了 magpie 的模型，Google 的回合和 magpie 的回合都正常。Linux 上只在服务器上配合 magpie 跑过插件这一侧（端点、shell 配置块、经端点转给 magpie 的请求都正常），还没配合 Antigravity 用过。三个平台上，GitHub Actions 都用 node 和 magpie 用的 Bun 跑全部测试，也验证插件依赖的系统行为：同一端口只能有一个端点，端点不随 magpie 的插件宿主退出，Windows 的易失环境变量能传给之后启动的程序。WSL 没试过。遇到问题欢迎提 issue。
 - **依赖未公开的机制**：改道靠的是 Antigravity 语言服务认的环境变量 `CLOUD_CODE_URL`。Google 没有公开这个变量，新版本可能会去掉。去掉之后，插件只是不再生效，Antigravity 本身照常可用。
 - **与网关模式互斥**：magpie 内置的 Antigravity 那一行（网关模式）开着时，Antigravity 不连 Google，插件也就无从追加。
 - **会改 shell 配置**（macOS、Linux）：

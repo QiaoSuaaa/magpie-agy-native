@@ -14,7 +14,7 @@
 - You have tried magpie's built-in Antigravity integration (gateway mode) but want to keep your Google sign-in. In gateway mode Antigravity no longer talks to Google, so Google's own models and account features such as `/boost` and `/teamwork` go away.
 - You want long conversations compacted at the model's real context window instead of at 256K.
 
-It supports macOS, Linux and Windows. The whole path has been tested on macOS only; on Linux and Windows the plugin's own parts are tested on GitHub Actions, but haven't yet run with Antigravity on a real machine. See [Things to know](#things-to-know).
+It supports macOS, Linux and Windows. The whole path has been tested on macOS and Windows. On Linux the plugin's own parts are tested on GitHub Actions and on a server, but haven't yet run with Antigravity. See [Things to know](#things-to-know).
 
 If you mind Google being able to tell your client from the stock one, this plugin is not for you. The differences are also under [Things to know](#things-to-know).
 
@@ -77,7 +77,7 @@ How it works, in detail: [docs/DESIGN.md](docs/DESIGN.md) (in Chinese).
 
 ## Things to know
 
-- **Platforms**: the whole path has been tested on macOS (Apple Silicon) only. On Linux and Windows, GitHub Actions runs all the tests under node and under the Bun magpie uses, and checks what the plugin relies on from the system (one endpoint per port, an endpoint that outlives magpie's plugin host, and on Windows a volatile user variable reaching programs started afterwards). The plugin's side has also run with magpie on a Linux server and on a Windows 11 machine: the endpoint, the shell block or the variable, and requests passed on to magpie all work. It hasn't yet generated with Antigravity there. Issues are welcome.
+- **Platforms**: the whole path has been tested on macOS (Apple Silicon) and Windows 11. On Windows, Antigravity App 2.37.0 listed magpie's models, and both Google turns and magpie turns worked. On Linux only the plugin's side has run, with magpie on a server: the endpoint, the shell block, and requests passed on to magpie all work. It hasn't been used with Antigravity there yet. On all three, GitHub Actions runs all the tests under node and under the Bun magpie uses. It also checks what the plugin relies on from the system: one endpoint per port, an endpoint that outlives magpie's plugin host, and on Windows a volatile user variable reaching programs started afterwards. WSL hasn't been tried. Issues are welcome.
 - **An undocumented mechanism**: the rerouting relies on `CLOUD_CODE_URL`, an environment variable Antigravity's language server honors. Google doesn't document it, and a later version may drop it. If that happens, the plugin just stops having an effect; Antigravity itself keeps working.
 - **Not together with gateway mode**: while magpie's built-in Antigravity row (gateway mode) is on, Antigravity doesn't talk to Google, so there is no Google catalogue to add to.
 - **It changes your shell profile** (macOS, Linux):
