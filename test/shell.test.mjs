@@ -23,7 +23,7 @@ test('the block sets CLOUD_CODE_URL only when the endpoint answers as itself', (
   assert.match(blockFor('sh', 47390, 'app'), /^if \[ -n "\$ANTIGRAVITY_RESOLVING_ENVIRONMENT" \]; then$/m)
   const fish = blockFor('fish', 47390, 'app')
   assert.match(fish, /^if set -q ANTIGRAVITY_RESOLVING_ENVIRONMENT; and begin$/m)
-  assert.match(fish, /end \| grep -q '"name":"magpie-agy-native"'/)
+  assert.match(fish, /end \| string match -q -- '\*"name":"magpie-agy-native"\*'/)
   assert.match(blockFor('fish', 47390, 'all'), /^if status is-interactive; and begin$/m)
   assert.match(blockFor('fish', 1, 'all'), /set -gx CLOUD_CODE_URL http:\/\/127\.0\.0\.1:1/)
 })

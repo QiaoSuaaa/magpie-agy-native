@@ -7,7 +7,7 @@
 | 文件 | 运行在哪 | 作用 |
 | --- | --- | --- |
 | `agent.js` | magpie 主进程（moejs） | 在 Agents 页加一行开关。打开时，把网关地址、这一行的 key 和 magpie 提供给这一行的模型写进 `~/.config/magpie/agy-native.json`。 |
-| `index.mjs`、`lib/supervisor.mjs` | magpie 的插件宿主（Bun） | 看护进程。这一行开着时，保证本地端点在运行、shell 配置块已写入；关掉时删掉配置块。 |
+| `index.mjs`、`lib/supervisor.mjs` | magpie 的插件宿主（Bun） | 看护进程。这一行开着时，保证本地端点在运行，并让 Antigravity 指向它（macOS、Linux 上写 shell 配置块，Windows 上设用户环境变量）；关掉时撤掉。 |
 | `daemon.mjs`、`lib/proxy.mjs` | 独立进程（magpie 自带的 Bun） | 本地 Cloud Code 端点，即 Antigravity 语言服务通过 `CLOUD_CODE_URL` 改连的地址。 |
 | `lib/models.mjs` | 端点 | 把 magpie 的模型整理成条目族和条目 id。 |
 | `lib/catalog.mjs` | 端点 | 在 Google 的模型目录里追加条目。 |
@@ -16,7 +16,8 @@
 | `lib/gemini.mjs` | 端点 | Cloud Code 请求与 magpie Gemini 接口之间的转换。 |
 | `lib/signatures.mjs` | 端点 | 推理签名的保管与还原。 |
 | `lib/handover.mjs` | 端点、看护进程 | 新旧端点交接时用的锁文件。 |
-| `lib/shell.mjs` | 看护进程、端点 | shell 配置块的写入与移除。 |
+| `lib/shell.mjs` | 看护进程、端点 | shell 配置块的写入与移除（macOS、Linux）。 |
+| `lib/winenv.mjs` | 看护进程、端点 | Windows 上 `HKCU\Volatile Environment` 里 `CLOUD_CODE_URL` 的读写。 |
 | `lib/upstream.mjs` | 端点 | 基于 `fetch` 的上游请求；在 Bun 下支持 HTTP 代理。 |
 | `lib/local.mjs` | 端点、看护进程 | 插件自己对本地端点的请求（健康检查、交接、退出），走 `node:http`。 |
 
@@ -28,21 +29,38 @@ Antigravity 的语言服务（App 里的 `language_server`，以及 `agy`）会�
 Overriding CloudCodeServerURL via CLOUD_CODE_URL environment variable
 ```
 
-App 每次启动语言服务，都会读一遍登录 shell 的环境（`$SHELL -ilc env`，同时设置 `ANTIGRAVITY_RESOLVING_ENVIRONMENT=1`），并把读到的环境合并给语言服务。所以只要在 shell 配置文件里写入下面这一段，就能改道，不需要修改 App：
+在 macOS 和 Linux 上，App 每次启动语言服务，都会读一遍登录 shell 的环境（`$SHELL -ilc env`，同时设置 `ANTIGRAVITY_RESOLVING_ENVIRONMENT=1`），并把读到的环境合并给语言服务。所以只要在 shell 配置文件里写入下面这一段，就能改道，不需要修改 App：
 
 ```sh
 # >>> magpie agy-native >>>
-if command -v curl >/dev/null 2>&1; then
-  case "$(curl -fsS -m 1 http://127.0.0.1:47390/__agy-native/health 2>/dev/null)" in
+case $- in
+*i*)
+  case "$(command curl -fsS -m 1 --noproxy '*' http://127.0.0.1:47390/__agy-native/health 2>/dev/null ||
+    command wget -qO- -T 1 -t 1 --no-proxy http://127.0.0.1:47390/__agy-native/health 2>/dev/null)" in
     *'"name":"magpie-agy-native"'*) export CLOUD_CODE_URL=http://127.0.0.1:47390 ;;
   esac
-fi
+  ;;
+esac
 # <<< magpie agy-native <<<
 ```
 
 - **只认本插件的端点**：健康检查的回复里要有 `"name":"magpie-agy-native"` 才导出变量。端点不在时，Antigravity 直连 Google。端口上换成了别的程序（比如对任何路径都回 200 的网页开发服务器）时也一样，否则 Antigravity 会把 Google 令牌发给它（0.1.11 起；之前只看状态码是不是 2xx）。
-- **不用管道**：sh 里用 `case` 匹配回复，不用 `curl | grep`。配置文件里开了 `pipefail` 时，grep 匹配完就退出，curl 可能因此报错，整条管道就算失败。fish 没有 pipefail，用的是 `curl … | grep -q`。
-- **只对 App 生效**：`shell: "app"` 会额外加上 `ANTIGRAVITY_RESOLVING_ENVIRONMENT` 判断。
+- **不用管道**：sh 里用 `case` 匹配回复，不用 `curl | grep`。配置文件里开了 `pipefail` 时，grep 匹配完就退出，curl 可能因此报错，整条管道就算失败。fish 没有 pipefail，用它自带的 `… | string match -q`，不依赖 grep。
+- **curl 或 wget，都不走代理**（0.1.12 起）：没有 curl 时改用 wget，Ubuntu 桌面版默认只带 wget。两者都不经过环境里设置的代理，端点就在本机。前面加 `command`，跳过同名的 alias 和函数。两个都没有时，什么也不导出，也不输出报错。
+- **只在交互式 shell 里生效**（`shell: "all"`，0.1.12 起）：Linux 的桌面会话登录时也会读 `~/.profile`，那时导出的变量会传给之后启动的所有程序，端点走了也还在。终端和 App 读环境时都是交互式 shell，不受影响。
+- **只对 App 生效**：`shell: "app"` 把交互判断换成 `ANTIGRAVITY_RESOLVING_ENVIRONMENT` 判断。
+- **写到哪些文件**：登录 shell 的配置文件（zsh 是 `~/.zshrc`；bash 是 `~/.bash_profile`、`~/.bash_login`、`~/.profile` 里第一个存在的；fish 是 `config.fish`），以及别的 shell 已经存在的配置文件。Linux 上的终端开的是非登录 shell，bash 只读 `~/.bashrc`，所以 `shell: "all"` 时 bash 还会写一份到 `~/.bashrc`（0.1.12 起）。Ubuntu 的 `~/.profile` 会再读 `~/.bashrc`，这时代码段在 App 读环境时跑两遍，结果一样。
+
+### Windows
+
+Windows 上的 App 不读任何 shell 配置（它的读取函数在 win32 上直接返回空环境），语言服务拿到的是 App 自己启动时的环境，也就是 Explorer 根据注册表建出来的环境。所以 Windows 上插件把 `CLOUD_CODE_URL` 写进当前用户的 `HKCU\Volatile Environment`（0.1.12 起，`lib/winenv.mjs`）：
+
+- **只在本插件的端点在线时设置**：看护进程每次检查都问一下端口，回复表明是本插件才写入；这一行关掉、`shell` 设为 `off`、端口上换成了别的程序时立即删掉。端口只是空了（交接时会空出几十毫秒）就再等一次检查，第二次还空才删。端点自己停下时（交接给后继者除外）也会删掉指向自己端口的值。
+- **易失键**：Windows 在用户注销时清空这个键，所以重启之后不会残留，不管之前发生了什么。`HKCU\Environment`（`setx` 写的地方）不动。
+- **通知**：写入后用 PowerShell 广播 `WM_SETTINGCHANGE "Environment"`，和 `setx` 一样。.NET 改用户变量后都会广播，所以脚本删一个不存在的用户变量来触发它。
+- **之后启动的程序才看得到**：Explorer 启动的程序（开始菜单、任务栏）和 Windows Terminal 的新标签页会拿到，已经在运行的不会。`shell: "app"` 在 Windows 上和 `all` 一样，没法只对 App 生效。
+- 在 GitHub Actions 的 windows-latest 上验证过（`test/platform/windows-env.ps1`）：这个键是易失的；写入后 Explorer 启动的程序能看到，删除后新启动的看不到；`HKCU\Environment` 不受影响。
+
 - **写入与移除**（0.1.11 起），目标是移除后文件逐字节恢复原样：
   - 写入时，配置块接在原文件末尾，中间只补一个换行。原文件以换行结尾，块前就空一行；不以换行结尾，这个换行用来结束最后一行。原文件末尾的空行不动。
   - 移除时，删掉配置块和它前面那个换行。块后面还有别人追加的内容时，只有块前是空行才删这个换行，免得把两行接成一行。
@@ -204,9 +222,9 @@ Antigravity 的 Orchestrator 不会另起并行的子代理，而是在同一个
 ## 生命周期
 
 - **看护进程**：随 magpie 的插件宿主启动。之后每 30 秒，以及 `agy-native.json` 变化时，检查一次：
-  - 这一行开着：确保端点版本、选项都和当前一致，并写入 shell 配置块；
-  - 这一行关着：删掉 shell 配置块。
-- **端点**：作为独立进程（`detached`）运行，插件宿主重启不会带走它。同一端口只允许一个实例：后启动的实例发现端口被本插件占着、而占用者没在交接，就直接退出。
+  - 这一行开着：确保端点版本、选项都和当前一致，并写入 shell 配置块（Windows 上是设置环境变量）；
+  - 这一行关着：删掉 shell 配置块（Windows 上是删掉环境变量）。
+- **端点**：作为独立进程（`detached`，Windows 上不开控制台窗口）运行，插件宿主重启不会带走它。同一端口只允许一个实例：后启动的实例发现端口被本插件占着、而占用者没在交接，就直接退出。
 - **升级（交接）**：看护进程发现端点版本比自己旧，或选项变了，就让它把端口交给新端点。整个过程不打断请求：
   1. 看护进程向旧端点发 `POST /__agy-native/handover`（需要 `control.token`），再启动新端点。
   2. 新端点发现端口被一个正在交接的端点占着，就建 `successor.lock`，写上自己的 pid 和版本，每秒刷新一次修改时间；然后每 50 毫秒试一次端口。同一时间只有一个新端点在等，多出来的会退出。
@@ -217,7 +235,7 @@ Antigravity 的 Orchestrator 不会另起并行的子代理，而是在同一个
   - 版本比自己新的端点不动，避免还没重启的旧宿主把它降级。
   - 0.1.8 之前的端点不会交接。看护进程对它们仍用 `/__agy-native/exit` 让它立即退出，再启动新的。
 - **退出**：这一行关掉后，端点空闲满 10 分钟会自行退出。之前已经启动的语言服务还在用它时，它会继续服务。
-- **端点自己删配置块**（0.1.11 起）：端点每分钟看一次这一行。连续两次看到它关着，或者因此退出时，就把指向自己端口的配置块从各个 shell 配置文件里删掉。平时看护进程在这一行关掉时就删了，这里是兜底：`magpie plugin remove` 先关掉这一行、再删插件，如果插件宿主在看护进程动手前重启，就只剩端点能删。端点只删指向自己端口的块，所以另一个端口上的测试端点不会动真实的配置。
+- **端点自己删配置块**（0.1.11 起）：端点每分钟看一次这一行。连续两次看到它关着，或者因此退出时，就把指向自己端口的配置块从各个 shell 配置文件里删掉，Windows 上还会删掉指向自己端口的环境变量。平时看护进程在这一行关掉时就删了，这里是兜底：`magpie plugin remove` 先关掉这一行、再删插件，如果插件宿主在看护进程动手前重启，就只剩端点能删。端点只删指向自己端口的块，所以另一个端口上的测试端点不会动真实的配置。
 - **热加载**：magpie 会热加载本地文件夹插件。只改代码时，宿主会重新加载看护进程，但端点不会重启；版本号变了才会换端点。所以修改端点代码后，要提升 `package.json` 里的版本号。
 
 ## 文件
@@ -233,6 +251,8 @@ Antigravity 的 Orchestrator 不会另起并行的子代理，而是在同一个
 | `~/.config/magpie/agy-native/successor.lock` | 交接期间才有：等着接手的新端点的 pid 和版本 |
 | `~/.config/magpie/agy-native/backups/` | shell 配置文件首次修改前的备份（`*.before-agy-native`），以及插件新建的配置文件的标记（`*.made-by-agy-native`） |
 
+Windows 上 `~` 是 `%USERPROFILE%`，和 magpie 自己的配置目录一致。
+
 ## 开发
 
 ```sh
@@ -243,6 +263,7 @@ AGY_NATIVE_ECHO=1 node daemon.mjs                # 手动运行端点，日志�
 
 - `AGY_NATIVE_STATE`、`AGY_NATIVE_DATA`、`AGY_NATIVE_PORT` 可以把端点的文件和端口改到别处；`AGY_NATIVE_CHECK_MS` 缩短端点检查这一行开关的间隔（默认 1 分钟），供测试用。
 - 测试里用本地起的假 Google 和假 magpie 跑完整链路，不连外网。
+- GitHub Actions（`.github/workflows/platforms.yml`）在 ubuntu、windows、macos 上，用 node 和 magpie 用的 Bun 1.4.5 各跑一遍同一套测试（Ubuntu 上装 zsh 和 fish，让每种代码段都真正跑一遍），并检查交接依赖的两件事：端口被占时第二个进程拿到 `EADDRINUSE`、端点在启动它的进程退出后还活着（`test/platform/`）；Windows 上再跑 `windows-env.ps1`。这些检查不涉及 Antigravity 和 magpie 本身，Linux、Windows 上的整条链路还没在真机上验收。
 - 对着真实的语言服务验收时，在另一个端口起一个测试端点，再用 `CLOUD_CODE_URL=http://127.0.0.1:<端口> agy models` 看目录。agy 现在把登录信息存在钥匙串里，而钥匙串的查找路径跟着 `HOME` 走，所以不能换一个临时 `HOME` 来隔离 agy。
 - 生成请求可以不经过语言服务，直接向测试端点 POST `v1internal:streamGenerateContent?alt=sse`：magpie 的条目不需要 Google 令牌。
 

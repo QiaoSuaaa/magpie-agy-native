@@ -14,16 +14,16 @@
 - You have tried magpie's built-in Antigravity integration (gateway mode) but want to keep your Google sign-in. In gateway mode Antigravity no longer talks to Google, so Google's own models and account features such as `/boost` and `/teamwork` go away.
 - You want long conversations compacted at the model's real context window instead of at 256K.
 
-Only macOS is supported for now: Linux hasn't been tested end to end, and Windows is not supported yet. See [Things to know](#things-to-know) for why.
+It supports macOS, Linux and Windows. The whole path has been tested on macOS only; on Linux and Windows the plugin's own parts are tested on GitHub Actions, but haven't yet run with Antigravity on a real machine. See [Things to know](#things-to-know).
 
 If you mind Google being able to tell your client from the stock one, this plugin is not for you. The differences are also under [Things to know](#things-to-know).
 
 ## Quick start
 
-Requirements: macOS, with Antigravity and magpie installed and magpie running. Tested with Antigravity 2.36.0, agy 1.5.20 and magpie 0.1.5195.
+Requirements: Antigravity and magpie installed, and magpie running. Tested on macOS with Antigravity 2.36.0, agy 1.5.20 and magpie 0.1.5195.
 
 1. If the built-in **Antigravity** row on magpie's **Agents** page is on, turn it off.
-2. Install the plugin. If `magpie` is not on your PATH, use `/Applications/magpie.app/Contents/MacOS/magpie`:
+2. Install the plugin. If `magpie` is not on your PATH, use `/Applications/magpie.app/Contents/MacOS/magpie` on macOS, or `magpie.exe` on Windows:
 
    ```sh
    magpie plugin add github:hina1016/magpie-agy-native
@@ -43,6 +43,12 @@ Requirements: macOS, with Antigravity and magpie installed and magpie running. T
 tail -f ~/.config/magpie/agy-native/daemon.log
 ```
 
+On Windows (PowerShell):
+
+```powershell
+Get-Content -Wait "$HOME\.config\magpie\agy-native\daemon.log"
+```
+
 ## Features
 
 - **Added, not replaced**: Google's catalogue entries stay as they are, and magpie's come after them, tagged `magpie`. A model with reasoning levels gets a level submenu, as Gemini does.
@@ -60,7 +66,7 @@ Set them with `magpie plugin options magpie-agy-native '{…}'`, or with Options
 | Option | Default | Description |
 | --- | --- | --- |
 | `port` | `47390` | Port of the local endpoint, which listens on 127.0.0.1 only. |
-| `shell` | `all` | `all`: every interactive shell exports `CLOUD_CODE_URL`, so `agy` in a terminal gets the models too; `app`: the Antigravity app only; `off`: shell profiles are left alone and you set `CLOUD_CODE_URL` yourself. |
+| `shell` | `all` | `all`: every interactive shell exports `CLOUD_CODE_URL`, so `agy` in a terminal gets the models too; `app`: the Antigravity app only; `off`: shell profiles are left alone and you set `CLOUD_CODE_URL` yourself. Windows has no shell profile to write: there `all` and `app` both set `CLOUD_CODE_URL` in your user environment (see below), and `off` doesn't. |
 | `maxEntries` | `120` | The most entries to add; each reasoning level counts as one. |
 | `orchestrator` | `both` | The Orchestrator roles magpie models can take: `both` (orchestrator and executor), `executors` (executor only), or `off` (neither; flag polls are then no longer kept on Cloud Code, see below). |
 | `upstream` | `https://daily-cloudcode-pa.googleapis.com` | Google's Cloud Code address. |
@@ -71,15 +77,20 @@ How it works, in detail: [docs/DESIGN.md](docs/DESIGN.md) (in Chinese).
 
 ## Things to know
 
-- **Platforms**: tested on macOS (Apple Silicon) only. Linux takes the same route but hasn't been tested end to end. Windows is not supported yet: the plugin hands `CLOUD_CODE_URL` to Antigravity through shell profiles, and Antigravity on Windows doesn't take its environment from a shell, so it needs another way in, which hasn't been built.
+- **Platforms**: the whole path has been tested on macOS (Apple Silicon) only. On Linux and Windows, GitHub Actions runs all the tests under node and under the Bun magpie uses, and checks what the plugin relies on from the system (one endpoint per port, an endpoint that outlives magpie's plugin host, and on Windows a volatile user variable reaching programs started afterwards). It hasn't yet run with Antigravity and magpie on a real Linux or Windows machine. Issues are welcome.
 - **An undocumented mechanism**: the rerouting relies on `CLOUD_CODE_URL`, an environment variable Antigravity's language server honors. Google doesn't document it, and a later version may drop it. If that happens, the plugin just stops having an effect; Antigravity itself keeps working.
 - **Not together with gateway mode**: while magpie's built-in Antigravity row (gateway mode) is on, Antigravity doesn't talk to Google, so there is no Google catalogue to add to.
-- **It changes your shell profile**:
-  - When the row is turned on, the plugin writes a marked block into your login shell's profile (`~/.zshrc` for zsh). The block exports `CLOUD_CODE_URL` only while the local endpoint is up and its reply says it is this plugin. If another program holds the port, the block does nothing: Antigravity goes straight to Google, and your Google token isn't sent to that program.
+- **It changes your shell profile** (macOS, Linux):
+  - When the row is turned on, the plugin writes a marked block into your login shell's profile (`~/.zshrc` for zsh). On Linux it also writes one into `~/.bashrc` if you use bash, since bash in a Linux terminal reads only that. The block exports `CLOUD_CODE_URL` only in an interactive shell, while the local endpoint is up and its reply says it is this plugin. It asks with curl, or with wget where there is no curl, and does nothing with neither. If another program holds the port, the block does nothing: Antigravity goes straight to Google, and your Google token isn't sent to that program.
   - Before the first change, the original file is backed up to `~/.config/magpie/agy-native/backups/`.
   - When the row is turned off, the block is taken out and the file is as it was before. A profile the plugin created is deleted once it is empty again.
-  - If you remove the plugin while its row is on, the local endpoint takes the block out itself within two minutes. If the endpoint isn't running then, delete the lines from `# >>> magpie agy-native >>>` to `# <<< magpie agy-native <<<` yourself. They can be in `~/.zshrc`, `~/.bash_profile`, `~/.bash_login`, `~/.profile` or `~/.config/fish/config.fish`. Until you do, the block does nothing, as no endpoint of this plugin answers on the port.
+  - If you remove the plugin while its row is on, the local endpoint takes the block out itself within two minutes. If the endpoint isn't running then, delete the lines from `# >>> magpie agy-native >>>` to `# <<< magpie agy-native <<<` yourself. They can be in `~/.zshrc`, `~/.bash_profile`, `~/.bash_login`, `~/.profile`, `~/.bashrc` or `~/.config/fish/config.fish`. Until you do, the block does nothing, as no endpoint of this plugin answers on the port.
   - If you'd rather the plugin left your shell profile alone, set `shell` to `off` and set `CLOUD_CODE_URL` yourself.
+- **It changes your user environment** (Windows):
+  - Antigravity on Windows reads no shell profile, so there the plugin sets `CLOUD_CODE_URL` in your user's volatile environment, `HKCU\Volatile Environment`. It is set only while the local endpoint is up and its reply says it is this plugin. It is taken out when the row is turned off, when `shell` is `off`, when another program holds the port, and by the endpoint itself as it stops.
+  - Programs started after it is set see it, `agy` in a new terminal included; programs already running don't, so restart Antigravity. `shell` set to `app` does the same: on Windows it can't be limited to the app.
+  - Windows empties that key when you sign out, so nothing of it is left after a restart. `HKCU\Environment`, which `setx` writes, isn't touched.
+  - If the endpoint exits unexpectedly while magpie isn't running, the variable stays until magpie's next check (every 30 seconds) or until you sign out, and an Antigravity started in between can't reach Google; starting magpie puts it right. To take it out yourself: `Remove-ItemProperty 'HKCU:\Volatile Environment' CLOUD_CODE_URL`.
 - **Changes take a restart**: after turning the row on or off, or changing the models it adds, restart Antigravity; for `agy`, open a new terminal.
 - **All of Antigravity's Google traffic goes through the local endpoint**: every request passes `127.0.0.1:47390`. While the row is on and magpie is running, the plugin starts the endpoint again whenever it exits. Until it is back, an Antigravity that is already running can't reach Google; restarting Antigravity connects it to Google directly.
 - **Updating the plugin** (`magpie plugin update`): the new version's endpoint starts first and takes over only once the old one has no request in flight, so a running task isn't cut off. If requests never stop for 30 minutes, the old endpoint makes way anyway, and whatever is still running then is cut off.
@@ -110,6 +121,8 @@ How it works, in detail: [docs/DESIGN.md](docs/DESIGN.md) (in Chinese).
 | `~/.config/magpie/agy-native/placeholders.json` | The placeholder number of each magpie entry, so a saved model setting still names the same model after a restart |
 | `~/.config/magpie/agy-native/signature-vault.json` | The reasoning signatures magpie's models put on tool calls; at most 5000, kept for 30 days |
 | `~/.config/magpie/agy-native/backups/` | Backups of shell profiles from before their first change, and which profiles the plugin created |
+
+On Windows, `~` is `%USERPROFILE%`.
 
 **Local only**: the endpoint listens on `127.0.0.1` only and serves only Antigravity and agy on this computer:
 - the Host has to be `127.0.0.1:<port>` or `localhost:<port>`;
