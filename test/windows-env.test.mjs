@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { syncWindowsEnvironment } from '../lib/windows-env.mjs'
+import { syncWindowsEnvironment, parseRegQueryOutput, createWindowsEnvStore } from '../lib/windows-env.mjs'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-winenv-'))
 
@@ -90,4 +90,48 @@ test('syncWindowsEnvironment leaves the variable alone if the user changed it or
   assert.equal(offMsg, null)
   assert.equal(store.value, 'https://custom.example.com')
   assert.equal(fs.existsSync(path.join(dir, 'windows-env.json')), false)
+})
+
+test('parseRegQueryOutput parses REG_SZ and REG_EXPAND_SZ lines cleanly', () => {
+  const sample = '\r\nHKEY_CURRENT_USER\\Environment\r\n    CLOUD_CODE_URL    REG_SZ    http://127.0.0.1:47390\r\n\r\n'
+  assert.equal(parseRegQueryOutput(sample), 'http://127.0.0.1:47390')
+  assert.equal(parseRegQueryOutput('    CLOUD_CODE_URL    REG_EXPAND_SZ    http://127.0.0.1:6846\n'), 'http://127.0.0.1:6846')
+  assert.equal(parseRegQueryOutput('HKEY_CURRENT_USER\\Environment\n'), undefined)
+})
+
+test('createWindowsEnvStore uses reg.exe for fast reads and falls back to PowerShell on unexpected errors', async () => {
+  const seen = []
+  const store = createWindowsEnvStore({
+    run: async (cmd, args) => {
+      seen.push([cmd, args[0]])
+      if (cmd === 'reg.exe') return { stdout: '\r\nHKEY_CURRENT_USER\\Environment\r\n    CLOUD_CODE_URL    REG_SZ    http://127.0.0.1:47390\r\n' }
+      return { stdout: '' }
+    },
+  })
+  assert.equal(await store.get(), 'http://127.0.0.1:47390')
+  assert.deepEqual(seen, [['reg.exe', 'query']])
+
+  const missingStore = createWindowsEnvStore({
+    run: async () => {
+      const err = new Error('not found')
+      err.code = 1
+      throw err
+    },
+  })
+  assert.equal(await missingStore.get(), undefined)
+
+  const fallbackCalls = []
+  const fallbackStore = createWindowsEnvStore({
+    run: async cmd => {
+      fallbackCalls.push(cmd)
+      if (cmd === 'reg.exe') {
+        const err = new Error('ENOENT')
+        err.code = 'ENOENT'
+        throw err
+      }
+      return { stdout: 'http://127.0.0.1:47399' }
+    },
+  })
+  assert.equal(await fallbackStore.get(), 'http://127.0.0.1:47399')
+  assert.deepEqual(fallbackCalls, ['reg.exe', 'powershell.exe'])
 })

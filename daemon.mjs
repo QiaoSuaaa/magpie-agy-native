@@ -178,5 +178,16 @@ setInterval(async () => {
   }
   if (idle > IDLE_MS) stop('switched off in magpie, and idle')
 }, CHECK_MS)
+process.on('unhandledRejection', reason => {
+  log('error', `unhandled rejection: ${reason?.stack || reason}`)
+})
+process.on('uncaughtException', error => {
+  log('error', `uncaught exception: ${error?.stack || error}`)
+  // Benign client/socket disconnects should never tear down the endpoint for
+  // other active Antigravity chats; fatal errors still exit so supervisor can
+  // restart cleanly.
+  if (error && ['ECONNRESET', 'EPIPE', 'ECANCELED', 'ERR_STREAM_PREMATURE_CLOSE'].includes(error.code)) return
+  stop(`uncaught exception: ${error?.message || error}`)
+})
 process.on('SIGTERM', () => stop('SIGTERM'))
 process.on('SIGINT', () => stop('SIGINT'))

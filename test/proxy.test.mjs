@@ -345,3 +345,43 @@ test('the catalogue and role lines are written when they change, not at every fe
     await quiet.close()
   }
 })
+
+test('SSE stream emits keep-alive comments during slow thinking and keeps loopback keepAliveTimeout generous', async () => {
+  const slowMagpie = http.createServer(async (req, res) => {
+    await bodyOf(req)
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    res.flushHeaders?.()
+    await new Promise(r => setTimeout(r, 140))
+    res.write('data: {"candidates":[{"content":{"role":"model","parts":[{"text":"thought done"}]},"finishReason":"STOP"}]}\n\n')
+    res.end()
+  })
+  const slowPort = await listen(slowMagpie)
+  const slowDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-native-slow-'))
+  const slowState = path.join(slowDir, 'state.json')
+  fs.writeFileSync(slowState, JSON.stringify({
+    enabled: true,
+    gatewayUrl: `http://127.0.0.1:${slowPort}`,
+    gatewayKey: 'k',
+    models: [{ id: 'acme/thinker', name: 'Thinker', context: 200000, efforts: [] }],
+  }))
+  const slowProxy = createProxy({
+    stateFile: slowState, dataDir: slowDir, options: { upstream: googleUrl }, heartbeatMs: 40,
+  })
+  const port = (await slowProxy.listen(0)).port
+  try {
+    assert.ok(slowProxy.server.keepAliveTimeout >= 60000)
+    assert.ok(slowProxy.server.headersTimeout > slowProxy.server.keepAliveTimeout)
+    const res = await request(`http://127.0.0.1:${port}/v1internal:streamGenerateContent?alt=sse`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(envelope(`${ID_PREFIX}acme-thinker`)),
+    })
+    assert.equal(res.status, 200)
+    const body = await res.text()
+    assert.ok(body.includes(': keep-alive\n\n'), `expected keep-alive comment in: ${JSON.stringify(body)}`)
+    assert.ok(body.includes('"thought done"'))
+  } finally {
+    await slowProxy.close()
+    await new Promise(resolve => slowMagpie.close(resolve))
+  }
+})
