@@ -1,0 +1,40 @@
+# 更新日志 / Changelog
+
+本仓库基于上游 [hina1016/magpie-agy-native](https://github.com/hina1016/magpie-agy-native)（MIT 协议，v0.1.11）二次开发，以下记录本 fork 的新增与优化以及对应的上游版本历史。
+
+---
+
+## Fork 增强（基于上游 `0.1.11`）— 2026-12-02
+
+### 新增功能
+- **Windows 桌面 App 自动支持（`windowsEnv`，默认开启）**（`667ab72`）：
+  - 新增 [lib/windows-env.mjs](lib/windows-env.mjs)，打开插件行后自动写入 `HKCU\Environment\CLOUD_CODE_URL` 并广播 `WM_SETTINGCHANGE`，直接点原图标重启 Antigravity 即可生效，无需替换快捷方式。
+  - 修改前在 `~/.config/magpie/agy-native/windows-env.json` 记录原值；关闭开关、关闭 `windowsEnv` 或卸载插件（守护进程兜底）时自动恢复或清理，且不覆盖用户手动修改过的值。
+- **Windows 桌面可选启动器**（`73ba2f7`）：
+  - 新增 [lib/launcher.mjs](lib/launcher.mjs)、[launch-windows.mjs](launch-windows.mjs)、[launch-windows.cmd](launch-windows.cmd)，同时支持 `Antigravity` 与 `Antigravity IDE`；启动前检查端点健康，离线自动清除残留 `CLOUD_CODE_URL` 回退直连 Google，支持 `--shortcut` 一键生成桌面快捷方式。
+- **自动防回环过滤（`excludeProviders`，默认 `["agy-cli"]`）**（`73ba2f7`）：
+  - 默认跳过本机 `agy` 登录提供的 `agy-cli/*` 模型，防止出现 `Antigravity → 本地端点 → magpie → agy` 回环；可在插件选项中设为 `[]` 关闭。
+- **Windows 平台启用与 `.exe` shell 适配**（`9ea09a3`）：
+  - 移除 `index.mjs` 中的 `win32` 提前退出逻辑，适配带 `.exe` 后缀的登录 shell（如 Git Bash 的 `bash.exe`），修复 Windows 下的家目录与符号链接单元测试。
+
+### 行为调整
+- **默认不修改 shell 配置（`shell` 默认改为 `off`）**（`26bc545`）：
+  - 默认不写入 `~/.zshrc` / `~/.bash_profile` 等文件，不碰终端 `agy`；需要给 `agy` 追加模型时可在插件选项中将 `shell` 设为 `all`。
+  - 同步 [package.json](package.json) 中的默认选项与 `optionsOf()` 保持一致。
+
+### 性能与防掉线优化（`2e2e780`）
+- **零稳态子进程开销**：`supervisor` 缓存 Windows 环境变量同步状态，每 30 秒巡检不再反复拉起 PowerShell；环境变量读取改用原生 `reg.exe query`（约 55ms，异常时自动回退 PowerShell）。
+- **隐藏后台窗口**：Windows 启动独立守护进程 `daemon.mjs` 时加上 `windowsHide: true`，消除闪黑框现象。
+- **长连接保活与防超时断流**：本地代理 `keepAliveTimeout` 调大至 65 秒（`headersTimeout` 66 秒），避免与 Go HTTP 客户端连接复用撞车；流式响应立即 `flushHeaders`，长思考无输出超过 15 秒自动发送 SSE 注释心跳 `: keep-alive`。
+- **守护进程异常兜底**：[daemon.mjs](daemon.mjs) 捕获 `unhandledRejection` 与瞬态 socket 断连异常（`ECONNRESET` / `EPIPE` / `ECANCELED` / `ERR_STREAM_PREMATURE_CLOSE`），防止单个客户端断连导致守护进程退出。
+- **减少日志 I/O**：`makeLogger` 仅在初始化时创建目录，避免每条日志重复 `mkdirSync`。
+- **测试覆盖**：单元测试扩充至 97 项全部通过（Node + magpie 自带 Bun 1.4.5 语法检查通过）。
+
+---
+
+## 上游版本历史（[hina1016/magpie-agy-native](https://github.com/hina1016/magpie-agy-native)）
+
+- **`0.1.11`（2026-12-01，`2843156`）**：拒绝所有浏览器特征请求头（`Origin` / `Sec-Fetch-*`），仅信任本插件自身端点，精确恢复 shell 配置文件。
+- **`0.1.10`（2026-11-30，`8c85e13`）**：补回 magpie 推理签名，从用户侧发送工具调用结果。
+- **`0.1.9`（2026-11-29，`186bb7c`）**：限制仅服务本机 Antigravity 与 `agy` 请求。
+- **`0.1.8`（2026-11-29，`a122fd3`）**：初始开源版本，实现基于 `CLOUD_CODE_URL` 的本地 Cloud Code 代理、模型目录追加、真实上下文窗口与 Orchestrator 角色接入。

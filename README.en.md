@@ -1,6 +1,8 @@
 # Antigravity · native + magpie
 
-[简体中文](README.md) | English
+[简体中文](README.md) | English | [Changelog](CHANGELOG.md)
+
+> This fork is based on upstream [hina1016/magpie-agy-native](https://github.com/hina1016/magpie-agy-native) (MIT, v0.1.11). The core architecture and Cloud Code proxy implementation come from upstream; this fork adds **Windows desktop app auto-support**, an **automatic `agy-cli` loop guard**, **default `shell: "off"`**, and **keep-alive / performance optimizations**.
 
 `magpie-agy-native` is a [magpie](https://github.com/yetone/magpie) plugin that adds magpie's models to Antigravity's own model list, in the desktop app and in `agy` in the terminal.
 
@@ -14,26 +16,26 @@
 - You have tried magpie's built-in Antigravity integration (gateway mode) but want to keep your Google sign-in. In gateway mode Antigravity no longer talks to Google, so Google's own models and account features such as `/boost` and `/teamwork` go away.
 - You want long conversations compacted at the model's real context window instead of at 256K.
 
-macOS is supported for now. On Windows only `agy` in a terminal works: the desktop app doesn't yet. Linux hasn't been tested end to end. See [Things to know](#things-to-know) for why.
+Both **macOS** and **Windows** are supported (desktop app works out of the box on Windows; `agy` is opt-in via `shell: "all"`). Linux hasn't been tested end to end. See [Things to know](#things-to-know) for details.
 
 If you mind Google being able to tell your client from the stock one, this plugin is not for you. The differences are also under [Things to know](#things-to-know).
 
 ## Quick start
 
-Requirements: Antigravity and magpie installed, with magpie running. Tested with Antigravity 2.36.0, agy 1.5.20 and magpie 0.1.5195 on macOS; with agy 1.5.21 and magpie's own Bun 1.4.5 on Windows 10.
+Requirements: Antigravity and magpie installed, with magpie running. Tested with Antigravity 2.36.0, agy 1.5.20 and magpie 0.1.5195 on macOS; with Antigravity desktop app, agy 1.5.21 and magpie's own Bun 1.4.5 on Windows 10.
 
 1. If the built-in **Antigravity** row on magpie's **Agents** page is on, turn it off.
 2. Install the plugin. If `magpie` is not on your PATH, use `/Applications/magpie.app/Contents/MacOS/magpie` on macOS, `%LOCALAPPDATA%\Programs\magpie\magpie.com` on Windows:
 
    ```sh
-   magpie plugin add github:hina1016/magpie-agy-native
+   magpie plugin add github:QiaoSuaaa/magpie-agy-native
    ```
 
-   If GitHub can't be reached from magpie, download the repository first and install it with `magpie plugin add <local path>`.
+   > On macOS, if you prefer to track upstream directly, you can also install `github:hina1016/magpie-agy-native`. If GitHub can't be reached from magpie, download the repository first and install it with `magpie plugin add <local path>`.
 
 3. On the **Agents** page, turn on **Antigravity · native + magpie**.
-4. Restart Antigravity. For `agy`, open a new terminal.
-5. Open Antigravity's model picker: magpie's models come after Google's, tagged `magpie`. In a terminal, `agy models` lists them and `agy --model magpie-…` picks one.
+4. Fully quit and restart Antigravity (on Windows, launch it from its normal icon — no shortcut changes needed). To also enable `agy` in a terminal, set `shell` to `all` and open a new terminal.
+5. Open Antigravity's model picker: magpie's models come after Google's, tagged `magpie`. Local `agy-cli` models are excluded automatically by default to prevent feedback loops.
 
 **To change which models are added**: tick them in the row's model list filter on the Agents page, then restart Antigravity.
 
@@ -73,9 +75,9 @@ How it works, in detail: [docs/DESIGN.md](docs/DESIGN.md) (in Chinese).
 
 ## Things to know
 
-- **Platforms**: tested end to end on macOS (Apple Silicon) only. Linux takes the same route but hasn't been tested end to end.
+- **Platforms**: verified on macOS (Apple Silicon) and Windows 10. Linux takes the same route but hasn't been tested end to end.
 - **Windows**:
-  - **The desktop app: enabled automatically via Windows user environment (not yet verified end to end).** On Windows the desktop app skips login-shell resolution (`resolveShellEnv` in Antigravity IDE 1.107.0) and inherits its environment from its parent process. With `windowsEnv` set to `true` (the default), turning on the row writes `CLOUD_CODE_URL` into `HKCU\Environment` and broadcasts `WM_SETTINGCHANGE`, so restarting Antigravity from its normal icon picks it up with no shortcut changes; turning the row off or removing the plugin restores the previous value (backed up in `~/.config/magpie/agy-native/windows-env.json`). Note: user environment variables have no pre-launch health check, so a power loss or force-killed process can leave a stale value behind until magpie is started again or `CLOUD_CODE_URL` is removed manually. If you prefer health-checked launches without touching `HKCU\Environment`, set `windowsEnv` to `false` and use `launch-windows.mjs` / `launch-windows.cmd` (supports both `Antigravity` and `Antigravity IDE`; `node launch-windows.mjs --shortcut` creates Desktop shortcuts). End-to-end verification in the Windows desktop app's model picker has not been run yet.
+  - **The desktop app: verified, enabled automatically via Windows user environment.** On Windows the desktop app skips login-shell resolution (`resolveShellEnv` in Antigravity IDE 1.107.0) and inherits its environment from its parent process. With `windowsEnv` set to `true` (the default), turning on the row writes `CLOUD_CODE_URL` into `HKCU\Environment` and broadcasts `WM_SETTINGCHANGE`, so restarting Antigravity from its normal icon picks it up with no shortcut changes; turning the row off or removing the plugin restores the previous value (backed up in `~/.config/magpie/agy-native/windows-env.json`). Steady-state ticks cache sync state with zero child-process overhead, and the background daemon runs with `windowsHide: true`. Note: user environment variables have no pre-launch health check, so a power loss or force-killed process can leave a stale value behind until magpie is started again or `CLOUD_CODE_URL` is removed manually. If you prefer health-checked launches without touching `HKCU\Environment`, set `windowsEnv` to `false` and use `launch-windows.mjs` / `launch-windows.cmd` (supports both `Antigravity` and `Antigravity IDE`; `node launch-windows.mjs --shortcut` creates Desktop shortcuts).
   - **`agy` in a terminal: verified** (Windows 10, `SHELL=E:\Git\bin\bash.exe`, agy 1.5.21): `shell` defaults to `off`, so no shell profile is changed and `agy` goes to Google as before. Set `shell` to `all` if you also want `agy` in bash, zsh or fish to include magpie's models.
 - **An undocumented mechanism**: the rerouting relies on `CLOUD_CODE_URL`, an environment variable Antigravity's language server honors. Google doesn't document it, and a later version may drop it. If that happens, the plugin just stops having an effect; Antigravity itself keeps working.
 - **Not together with gateway mode**: while magpie's built-in Antigravity row (gateway mode) is on, Antigravity doesn't talk to Google, so there is no Google catalogue to add to.
@@ -115,6 +117,7 @@ How it works, in detail: [docs/DESIGN.md](docs/DESIGN.md) (in Chinese).
 | `~/.config/magpie/agy-native/placeholders.json` | The placeholder number of each magpie entry, so a saved model setting still names the same model after a restart |
 | `~/.config/magpie/agy-native/signature-vault.json` | The reasoning signatures magpie's models put on tool calls; at most 5000, kept for 30 days |
 | `~/.config/magpie/agy-native/backups/` | Backups of shell profiles from before their first change, and which profiles the plugin created |
+| `~/.config/magpie/agy-native/windows-env.json` | Previous value of `HKCU\Environment\CLOUD_CODE_URL` on Windows before the plugin changed it, used to restore it when turned off or removed |
 
 **Local only**: the endpoint listens on `127.0.0.1` only and serves only Antigravity and agy on this computer:
 - the Host has to be `127.0.0.1:<port>` or `localhost:<port>`;
@@ -123,10 +126,11 @@ How it works, in detail: [docs/DESIGN.md](docs/DESIGN.md) (in Chinese).
 
 So a web page can't use magpie's models through it, or reach Google through it. Its control routes also need a local token.
 
-## License
+## Credits & License
 
 [MIT](LICENSE).
 
+- **Upstream project**: This repository is a fork of [hina1016/magpie-agy-native](https://github.com/hina1016/magpie-agy-native) (MIT, based on v0.1.11). The core Cloud Code proxy, catalogue injection, Orchestrator integration, and original documentation are by the upstream author; this fork adds Windows support and stability optimizations on top.
 - Inspired by [AGY Lab](https://github.com/Fanch-hui/agy-lab): put a local endpoint between the language server and Google, add entries to the model catalogue, and serve those entries' generation requests. No AGY Lab code is used.
 - The two go about it differently. AGY Lab rebuilds and re-signs a copy of the app, and patches the language server and the UI. This project leaves the app alone: `CLOUD_CODE_URL` reroutes it, the entries' `apiProvider` keeps them clear of the 256K cap, a flag puts them on the Orchestrator's lists, and magpie serves the models. See [NOTICE.md](NOTICE.md).
 - The plugin icon is Antigravity's logo, taken from the icons magpie ships (MIT); the logo itself is Google's.
