@@ -166,3 +166,60 @@ test('createWindowsEnvStore uses reg.exe for fast reads and falls back to PowerS
   assert.equal(await fallbackStore.get(), 'http://127.0.0.1:47399')
   assert.deepEqual(fallbackCalls, ['reg.exe', 'powershell.exe'])
 })
+
+test('createWindowsEnvStore uses reg.exe + fast broadcast for set/remove and falls back to PowerShell on error', async () => {
+  const calls = []
+  let broadcasts = 0
+  const store = createWindowsEnvStore({
+    run: async (cmd, args) => {
+      calls.push([cmd, ...args])
+      return { stdout: '' }
+    },
+    broadcast: async () => {
+      broadcasts++
+    },
+  })
+
+  await store.set('http://127.0.0.1:47390')
+  assert.deepEqual(calls[0], ['reg.exe', 'add', 'HKCU\\Environment', '/v', 'CLOUD_CODE_URL', '/t', 'REG_SZ', '/d', 'http://127.0.0.1:47390', '/f'])
+  assert.equal(broadcasts, 1)
+
+  await store.remove()
+  assert.deepEqual(calls[1], ['reg.exe', 'delete', 'HKCU\\Environment', '/v', 'CLOUD_CODE_URL', '/f'])
+  assert.equal(broadcasts, 2)
+
+  // Already absent (reg.exe exit code 1): no broadcast, no PowerShell fallback
+  let absentBroadcasts = 0
+  const absentCalls = []
+  const absentStore = createWindowsEnvStore({
+    run: async cmd => {
+      absentCalls.push(cmd)
+      const err = new Error('not found')
+      err.code = 1
+      throw err
+    },
+    broadcast: async () => {
+      absentBroadcasts++
+    },
+  })
+  await absentStore.remove()
+  assert.deepEqual(absentCalls, ['reg.exe'])
+  assert.equal(absentBroadcasts, 0)
+
+  // Unexpected reg.exe error falls back to PowerShell SetEnvironmentVariable
+  const fbCalls = []
+  const fbStore = createWindowsEnvStore({
+    run: async cmd => {
+      fbCalls.push(cmd)
+      if (cmd === 'reg.exe') {
+        const err = new Error('ENOENT')
+        err.code = 'ENOENT'
+        throw err
+      }
+      return { stdout: '' }
+    },
+    broadcast: async () => {},
+  })
+  await fbStore.set('http://127.0.0.1:47390')
+  assert.deepEqual(fbCalls, ['reg.exe', 'powershell.exe'])
+})
