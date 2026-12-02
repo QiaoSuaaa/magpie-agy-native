@@ -63,7 +63,8 @@ async function go() {
     fs.mkdirSync(path.dirname(directory), { recursive: true })
     if (hostOS === 'windows') {
       const quote = value => `'` + String(value).replaceAll("'", "''") + `'`
-      run('powershell.exe', ['-NoProfile', '-Command', `Expand-Archive -LiteralPath ${quote(archive)} -DestinationPath ${quote(path.dirname(directory))} -Force`])
+      const windowsPath = value => value.replaceAll('\\', '/')
+      run('powershell.exe', ['-NoProfile', '-Command', `Expand-Archive -LiteralPath ${quote(windowsPath(archive))} -DestinationPath ${quote(windowsPath(path.dirname(directory)))} -Force`])
     } else {
       run('tar', ['-xzf', archive, '-C', path.dirname(directory)])
     }
