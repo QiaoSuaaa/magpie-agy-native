@@ -7,7 +7,7 @@
 | 文件 | 运行在哪 | 作用 |
 | --- | --- | --- |
 | `agent.js` | magpie 主进程（moejs） | 在 Agents 页加一行开关。打开时，把网关地址、这一行的 key 和 magpie 提供给这一行的模型写进 `~/.config/magpie/agy-native.json`。 |
-| `index.mjs`、`lib/supervisor.mjs` | magpie 的插件宿主（Bun） | 看护进程。这一行开着时，保证本地端点在运行、shell 配置块已写入；关掉时删掉配置块。 |
+| `index.mjs`、`lib/supervisor.mjs` | magpie 的插件宿主（Bun） | 看护进程。这一行开着时，保证本地端点在运行，并让 Antigravity 指向它（macOS、Linux 上写 shell 配置块，Windows 上设用户环境变量）；关掉时撤掉。 |
 | `daemon.mjs`、`lib/proxy.mjs` | 独立进程（magpie 自带的 Bun） | 本地 Cloud Code 端点，即 Antigravity 语言服务通过 `CLOUD_CODE_URL` 改连的地址。 |
 | `lib/models.mjs` | 端点 | 把 magpie 的模型整理成条目族和条目 id。 |
 | `lib/catalog.mjs` | 端点 | 在 Google 的模型目录里追加条目。 |
@@ -16,8 +16,12 @@
 | `lib/gemini.mjs` | 端点 | Cloud Code 请求与 magpie Gemini 接口之间的转换。 |
 | `lib/signatures.mjs` | 端点 | 推理签名的保管与还原。 |
 | `lib/handover.mjs` | 端点、看护进程 | 新旧端点交接时用的锁文件。 |
-| `lib/shell.mjs` | 看护进程、端点 | shell 配置块的写入与移除。 |
-| `lib/upstream.mjs` | 端点 | 基于 `fetch` 的上游请求；在 Bun 下支持 HTTP 代理。 |
+| `lib/shell.mjs` | 看护进程、端点 | shell 配置块的写入与移除（macOS、Linux）。 |
+| `lib/winenv.mjs` | 看护进程、端点 | Windows 上 `HKCU\Volatile Environment` 里 `CLOUD_CODE_URL` 的读写。 |
+| `lib/winstart.mjs` | 看护进程 | Windows 上通过 WMI 启动端点，让它不在 magpie 的 job 里。 |
+| `lib/upstream.mjs` | 端点 | magpie 网关的 `fetch` 请求，以及 Go 不可用时的回退。 |
+| `lib/google-transport.mjs`、`lib/go-transport.mjs` | 端点 | 选择 Google 传输；用 stdio JSON-RPC 与 Go 转发器通信，含流式背压、取消和退出。 |
+| `native-src/`、`native/` | Go 转发器 | 只用 Go 标准库，六个平台的构建源码与随包二进制。 |
 | `lib/local.mjs` | 端点、看护进程 | 插件自己对本地端点的请求（健康检查、交接、退出），走 `node:http`。 |
 
 ## 改道
@@ -28,21 +32,38 @@ Antigravity 的语言服务（App 里的 `language_server`，以及 `agy`）会�
 Overriding CloudCodeServerURL via CLOUD_CODE_URL environment variable
 ```
 
-App 每次启动语言服务，都会读一遍登录 shell 的环境（`$SHELL -ilc env`，同时设置 `ANTIGRAVITY_RESOLVING_ENVIRONMENT=1`），并把读到的环境合并给语言服务。所以只要在 shell 配置文件里写入下面这一段，就能改道，不需要修改 App：
+在 macOS 和 Linux 上，App 每次启动语言服务，都会读一遍登录 shell 的环境（`$SHELL -ilc env`，同时设置 `ANTIGRAVITY_RESOLVING_ENVIRONMENT=1`），并把读到的环境合并给语言服务。所以只要在 shell 配置文件里写入下面这一段，就能改道，不需要修改 App：
 
 ```sh
 # >>> magpie agy-native >>>
-if command -v curl >/dev/null 2>&1; then
-  case "$(curl -fsS -m 1 http://127.0.0.1:47390/__agy-native/health 2>/dev/null)" in
+case $- in
+*i*)
+  case "$(command curl -fsS -m 1 --noproxy '*' http://127.0.0.1:47390/__agy-native/health 2>/dev/null ||
+    command wget -qO- -T 1 -t 1 --no-proxy http://127.0.0.1:47390/__agy-native/health 2>/dev/null)" in
     *'"name":"magpie-agy-native"'*) export CLOUD_CODE_URL=http://127.0.0.1:47390 ;;
   esac
-fi
+  ;;
+esac
 # <<< magpie agy-native <<<
 ```
 
 - **只认本插件的端点**：健康检查的回复里要有 `"name":"magpie-agy-native"` 才导出变量。端点不在时，Antigravity 直连 Google。端口上换成了别的程序（比如对任何路径都回 200 的网页开发服务器）时也一样，否则 Antigravity 会把 Google 令牌发给它（0.1.11 起；之前只看状态码是不是 2xx）。
-- **不用管道**：sh 里用 `case` 匹配回复，不用 `curl | grep`。配置文件里开了 `pipefail` 时，grep 匹配完就退出，curl 可能因此报错，整条管道就算失败。fish 没有 pipefail，用的是 `curl … | grep -q`。
-- **只对 App 生效**：`shell: "app"` 会额外加上 `ANTIGRAVITY_RESOLVING_ENVIRONMENT` 判断。
+- **不用管道**：sh 里用 `case` 匹配回复，不用 `curl | grep`。配置文件里开了 `pipefail` 时，grep 匹配完就退出，curl 可能因此报错，整条管道就算失败。fish 没有 pipefail，用它自带的 `… | string match -q`，不依赖 grep。
+- **curl 或 wget，都不走代理**（0.1.12 起）：没有 curl 时改用 wget，Ubuntu 桌面版默认只带 wget。两者都不经过环境里设置的代理，端点就在本机。前面加 `command`，跳过同名的 alias 和函数。两个都没有时，什么也不导出，也不输出报错。
+- **只在交互式 shell 里生效**（`shell: "all"`，0.1.12 起）：Linux 的桌面会话登录时也会读 `~/.profile`，那时导出的变量会传给之后启动的所有程序，端点走了也还在。终端和 App 读环境时都是交互式 shell，不受影响。
+- **只对 App 生效**：`shell: "app"` 把交互判断换成 `ANTIGRAVITY_RESOLVING_ENVIRONMENT` 判断。
+- **写到哪些文件**：登录 shell 的配置文件（zsh 是 `~/.zshrc`；bash 是 `~/.bash_profile`、`~/.bash_login`、`~/.profile` 里第一个存在的；fish 是 `config.fish`），以及别的 shell 已经存在的配置文件。Linux 上的终端开的是非登录 shell，bash 只读 `~/.bashrc`，所以 `shell: "all"` 时 bash 还会写一份到 `~/.bashrc`（0.1.12 起）。Ubuntu 的 `~/.profile` 会再读 `~/.bashrc`，这时代码段在 App 读环境时跑两遍，结果一样。
+
+### Windows
+
+Windows 上的 App 不读任何 shell 配置（它的读取函数在 win32 上直接返回空环境），语言服务拿到的是 App 自己启动时的环境，也就是 Explorer 根据注册表建出来的环境。所以 Windows 上插件把 `CLOUD_CODE_URL` 写进当前用户的 `HKCU\Volatile Environment`（0.1.12 起，`lib/winenv.mjs`）：
+
+- **只在本插件的端点在线时设置**：看护进程每次检查都问一下端口，回复表明是本插件才写入；这一行关掉、`shell` 设为 `off`、端口上换成了别的程序时立即删掉。端口只是空了（交接时会空出几十毫秒）就再等一次检查，第二次还空才删。端点自己停下时（交接给后继者除外）也会删掉指向自己端口的值。
+- **易失键**：Windows 在用户注销时清空这个键，所以重启之后不会残留，不管之前发生了什么。`HKCU\Environment`（`setx` 写的地方）不动。
+- **通知**：写入后用 PowerShell 广播 `WM_SETTINGCHANGE "Environment"`，和 `setx` 一样。.NET 改用户变量后都会广播，所以脚本删一个不存在的用户变量来触发它。
+- **之后启动的程序才看得到**：Explorer 启动的程序（开始菜单、任务栏）和 Windows Terminal 的新标签页会拿到，已经在运行的不会。`shell: "app"` 在 Windows 上和 `all` 一样，没法只对 App 生效。
+- 在 GitHub Actions 的 windows-latest 上验证过（`test/platform/windows-env.ps1`）：这个键是易失的；写入后 Explorer 启动的程序能看到，删除后新启动的看不到；`HKCU\Environment` 不受影响。
+
 - **写入与移除**（0.1.11 起），目标是移除后文件逐字节恢复原样：
   - 写入时，配置块接在原文件末尾，中间只补一个换行。原文件以换行结尾，块前就空一行；不以换行结尾，这个换行用来结束最后一行。原文件末尾的空行不动。
   - 移除时，删掉配置块和它前面那个换行。块后面还有别人追加的内容时，只有块前是空行才删这个换行，免得把两行接成一行。
@@ -52,7 +73,7 @@ fi
 
 ## 端点：透传和三处改写
 
-端点只监听 127.0.0.1。请求体一律原样转发给 `https://daily-cloudcode-pa.googleapis.com`（请求头里的 Google 令牌也照样带上），只有三处例外：
+端点只监听 127.0.0.1。请求体一律原样转发给 `https://daily-cloudcode-pa.googleapis.com`（请求头里的 Google 令牌也照样带上），由 Go `net/http` 发出，只有三处例外：
 
 1. **`v1internal:fetchAvailableModels`**：在 Google 返回的目录里追加 magpie 的条目（见[模型条目](#模型条目)）。
 2. **`v1internal:listExperiments`**：改写其中两个实验开关（见 [Orchestrator](#orchestrator)）。
@@ -62,7 +83,11 @@ fi
 
 ### Google 看到的连接
 
-请求体不变，但请求是端点用自己的 `fetch`（`lib/upstream.mjs`）重新发出的，所以 Google 看到的客户端不是语言服务自己的 Go 客户端。2026-12-01 把语言服务那组请求头经 `lib/upstream.mjs` 转发到本地测得：
+0.1.13 起，请求体不变，Google 请求改由随包的 Go 1.27.4 `net/http` 客户端发出。2026-12-02 的本机隔离实测和取舍见 [FINGERPRINT](FINGERPRINT.md)。密码套件、曲线、签名算法、TLS 扩展顺序和 ALPN 在这次采样中与原版一致；不承诺 Google 内部 Go 版本、所有平台、代理路径或每次随机握手相同。
+
+缺少 Go 二进制或启动握手失败时，`lib/google-transport.mjs` 回退到 Bun 并在日志和健康检查中明确显示 `bun-fallback`。请求交给 Go 后不会重放。Go 侧按 `net/http` 规则序列化普通头，未实现 Bun 的请求头原序。测试用的本机上游直连；生产 Google 继续使用插件的 `proxy` 或 `HTTPS_PROXY`，不额外采用 `HTTP_PROXY`。
+
+0.1.12 及更早版本的实测差异：
 
 - magpie 自带的 Bun 1.4.5（实际运行环境）：走 HTTP/1.1；按自己的顺序重排请求头；补上语言服务不发的 `Accept: */*` 和 `Connection: keep-alive`；`Accept-Encoding` 保留语言服务的 `gzip`。
 - TLS 由 Bun 的 BoringSSL 完成，不是 Go 的 `crypto/tls`，TLS 指纹也就不同。
@@ -112,7 +137,6 @@ README 的「账号风险」写明了这一点。
 - **起点**：新条目从 id 的 FNV-1a 哈希对应的编号开始找，往后取第一个空号。这样各条目散布在整个范围里，不会挤在开头；新条目分到哪个编号，主要看它自己的 id，而不是它前面已经有多少条目。
 - **让位**：Google 的条目用上了某个编号时，占着它的 magpie 条目换一个新编号，其他条目不动。
 - **回收**：范围用满时，从这次没出现的条目里，挑最久没出现过的那个，收回它的编号。
-- **迁移**：0.1.6 及更早的版本把绑定存在 `slots.json` 里。`placeholders.json` 不存在时读一次 `slots.json`，原有绑定原样保留，之后就不再读它。
 
 ### 为什么不受 256K 上限约束
 
@@ -205,9 +229,11 @@ Antigravity 的 Orchestrator 不会另起并行的子代理，而是在同一个
 ## 生命周期
 
 - **看护进程**：随 magpie 的插件宿主启动。之后每 30 秒，以及 `agy-native.json` 变化时，检查一次：
-  - 这一行开着：确保端点版本、选项都和当前一致，并写入 shell 配置块；
-  - 这一行关着：删掉 shell 配置块。
-- **端点**：作为独立进程（`detached`）运行，插件宿主重启不会带走它。同一端口只允许一个实例：后启动的实例发现端口被本插件占着、而占用者没在交接，就直接退出。
+  - 这一行开着：确保端点版本、选项都和当前一致，并写入 shell 配置块（Windows 上是设置环境变量）；
+  - 这一行关着：删掉 shell 配置块（Windows 上是删掉环境变量）。
+- **端点**：作为独立进程（`detached`，Windows 上不开控制台窗口）运行，插件宿主重启不会带走它。同一端口只允许一个实例：后启动的实例发现端口被本插件占着、而占用者没在交接，就直接退出。
+  - Windows 上光靠 `detached` 不够：magpie 把插件宿主和它启动的所有进程放进一个 job，设了 `KILL_ON_JOB_CLOSE`，也不许进程脱离。magpie 退出、或者重启插件宿主（装、更新、开关插件，换 Bun）时，job 一关，端点就被直接结束，来不及删掉环境变量。所以 0.1.12 起，Windows 上的看护进程用 WMI（`Win32_Process.Create`）启动端点（`lib/winstart.mjs`）：这样启动的进程是 WMI 服务的子进程，不在调用方的任何 job 里，仍以同一用户、在同一会话里运行。窗口隐藏，并把看护进程的整个环境传过去（不传的话 WMI 会给它用户的默认环境）。WMI 启动失败时退回原来的方式，日志里会有一条警告：端点照常工作，只是又会随 magpie 一起结束。
+  - 在 Windows 11 真机上验证过：WMI 启动的进程不在 magpie 的 job 里，job 关闭后它还在。
 - **升级（交接）**：看护进程发现端点版本比自己旧，或选项变了，就让它把端口交给新端点。整个过程不打断请求：
   1. 看护进程向旧端点发 `POST /__agy-native/handover`（需要 `control.token`），再启动新端点。
   2. 新端点发现端口被一个正在交接的端点占着，就建 `successor.lock`，写上自己的 pid 和版本，每秒刷新一次修改时间；然后每 50 毫秒试一次端口。同一时间只有一个新端点在等，多出来的会退出。
@@ -218,7 +244,12 @@ Antigravity 的 Orchestrator 不会另起并行的子代理，而是在同一个
   - 版本比自己新的端点不动，避免还没重启的旧宿主把它降级。
   - 0.1.8 之前的端点不会交接。看护进程对它们仍用 `/__agy-native/exit` 让它立即退出，再启动新的。
 - **退出**：这一行关掉后，端点空闲满 10 分钟会自行退出。之前已经启动的语言服务还在用它时，它会继续服务。
-- **端点自己删配置块**（0.1.11 起）：端点每分钟看一次这一行。连续两次看到它关着，或者因此退出时，就把指向自己端口的配置块从各个 shell 配置文件里删掉。平时看护进程在这一行关掉时就删了，这里是兜底：`magpie plugin remove` 先关掉这一行、再删插件，如果插件宿主在看护进程动手前重启，就只剩端点能删。端点只删指向自己端口的块，所以另一个端口上的测试端点不会动真实的配置。
+- **magpie 不在时**（0.1.12 起）：端点不随 magpie 退出。语言服务启动时就定下了 `CLOUD_CODE_URL`，端点一走，已经开着的 Antigravity 就连不上 Google，所以端点留下来继续转发它的 Google 请求；magpie 回来后，magpie 的模型也恢复可用。但 magpie 一直不回来，端点也不能永远挂着：
+  - 看护进程每次检查端点时，健康检查带上 `x-agy-native-supervisor` 头，端点记下时间。端点自己的配置块里的 curl 不带这个头，不算数。
+  - 端点每分钟看一次：超过 2 分钟没收到看护进程的检查（magpie 已退出，或插件宿主没在运行），并且 30 分钟没有任何新请求、手上也没有进行中的请求（Antigravity 开着时，语言服务每隔几分钟就会请求一次，所以这说明 Antigravity 也关了），端点就删掉指向自己端口的配置块（Windows 上是环境变量），然后退出。之后启动的 Antigravity 直连 Google。
+  - magpie 再启动时，看护进程照常拉起端点、写回配置块或环境变量，然后重启 Antigravity 即可。
+  - `AGY_NATIVE_GONE_MS`、`AGY_NATIVE_RETIRE_MS` 可以改这两个时长，供测试用。
+- **端点自己删配置块**（0.1.11 起）：端点每分钟看一次这一行。连续两次看到它关着，或者因此退出时，就把指向自己端口的配置块从各个 shell 配置文件里删掉，Windows 上还会删掉指向自己端口的环境变量。平时看护进程在这一行关掉时就删了，这里是兜底：`magpie plugin remove` 先关掉这一行、再删插件，如果插件宿主在看护进程动手前重启，就只剩端点能删。端点只删指向自己端口的块，所以另一个端口上的测试端点不会动真实的配置。
 - **热加载**：magpie 会热加载本地文件夹插件。只改代码时，宿主会重新加载看护进程，但端点不会重启；版本号变了才会换端点。所以修改端点代码后，要提升 `package.json` 里的版本号。
 
 ## 文件
@@ -230,21 +261,24 @@ Antigravity 的 Orchestrator 不会另起并行的子代理，而是在同一个
 | `~/.config/magpie/agy-native/daemon.log` | 端点日志，本地时间，超过 2 MB 后轮转 |
 | `~/.config/magpie/agy-native/placeholders.json` | 条目 id 与占位枚举编号的绑定，以及每个条目最近出现的日期 |
 | `~/.config/magpie/agy-native/signature-vault.json` | 推理签名 |
-| `~/.config/magpie/agy-native/slots.json` | 0.1.6 及更早版本的编号表；迁入 `placeholders.json` 后不再使用，可以删掉 |
 | `~/.config/magpie/agy-native/control.token` | 管理接口令牌 |
 | `~/.config/magpie/agy-native/successor.lock` | 交接期间才有：等着接手的新端点的 pid 和版本 |
 | `~/.config/magpie/agy-native/backups/` | shell 配置文件首次修改前的备份（`*.before-agy-native`），以及插件新建的配置文件的标记（`*.made-by-agy-native`） |
 
+Windows 上 `~` 是 `%USERPROFILE%`，和 magpie 自己的配置目录一致。
+
 ## 开发
 
 ```sh
+npm run build:native                            # 固定 Go 1.27.4，重建六平台二进制；CI 也先跑它
 npm test                                         # node --test
 ~/.cache/magpie/bun/1.4.5/magpie-bun test ./test/  # 用 magpie 自带的 Bun 跑同一套测试（写 test/ 会连子项目的测试一起跑）
 AGY_NATIVE_ECHO=1 node daemon.mjs                # 手动运行端点，日志同时输出到终端
 ```
 
-- `AGY_NATIVE_STATE`、`AGY_NATIVE_DATA`、`AGY_NATIVE_PORT` 可以把端点的文件和端口改到别处；`AGY_NATIVE_CHECK_MS` 缩短端点检查这一行开关的间隔（默认 1 分钟），供测试用。
+- `AGY_NATIVE_STATE`、`AGY_NATIVE_DATA`、`AGY_NATIVE_PORT` 可以把端点的文件和端口改到别处；`AGY_NATIVE_CHECK_MS` 缩短端点检查这一行开关的间隔（默认 1 分钟），`AGY_NATIVE_GONE_MS`、`AGY_NATIVE_RETIRE_MS` 缩短 magpie 不在时端点退出前等的时间（默认 2 分钟和 30 分钟），供测试用。手动运行的端点没有看护进程检查它，空闲 30 分钟后也会退出。
 - 测试里用本地起的假 Google 和假 magpie 跑完整链路，不连外网。
+- GitHub Actions（`.github/workflows/platforms.yml`）在 ubuntu、windows、macos 上，用 node 和 magpie 用的 Bun 1.4.5 各跑一遍同一套测试（Ubuntu 上装 zsh 和 fish，让每种代码段都真正跑一遍），并检查交接依赖的两件事：端口被占时第二个进程拿到 `EADDRINUSE`、端点在启动它的进程退出后还活着（`test/platform/`）；Windows 上再跑 `windows-env.ps1`。这些检查不涉及 Antigravity 和 magpie 本身。Windows 11 真机上验收了整条链路（Antigravity App 2.37.0、magpie 0.1.5356）：语言服务拿到 `CLOUD_CODE_URL`，目录里加上了 magpie 的条目，Google 和 magpie 的回合都有回复。Linux 上只在服务器（容器里的 magpie）上配合 magpie 跑过插件这一侧，配合 Antigravity 的生成还没验收。
 - 对着真实的语言服务验收时，在另一个端口起一个测试端点，再用 `CLOUD_CODE_URL=http://127.0.0.1:<端口> agy models` 看目录。agy 现在把登录信息存在钥匙串里，而钥匙串的查找路径跟着 `HOME` 走，所以不能换一个临时 `HOME` 来隔离 agy。
 - 生成请求可以不经过语言服务，直接向测试端点 POST `v1internal:streamGenerateContent?alt=sse`：magpie 的条目不需要 Google 令牌。
 

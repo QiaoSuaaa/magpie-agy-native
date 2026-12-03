@@ -2,7 +2,8 @@
 // Bun, started from index.mjs). `node daemon.mjs` runs it by hand; AGY_NATIVE_STATE
 // and AGY_NATIVE_DATA move its files, AGY_NATIVE_PORT its port, AGY_NATIVE_ECHO=1
 // copies its log to stderr, and AGY_NATIVE_CHECK_MS shortens its minute between
-// checks of the row (for tests).
+// checks of the row (for tests). AGY_NATIVE_GONE_MS and AGY_NATIVE_RETIRE_MS change how
+// long it waits before it goes once magpie has gone (below).
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -10,12 +11,18 @@ import { randomBytes } from 'node:crypto'
 import { createProxy } from './lib/proxy.mjs'
 import { claimSuccession, waitingSuccessor, DRAIN_MS } from './lib/handover.mjs'
 import { allProfiles, applyBlock } from './lib/shell.mjs'
-import { syncWindowsEnvironment } from './lib/windows-env.mjs'
+import { forgetVolatile, KEY as VOLATILE_KEY } from './lib/winenv.mjs'
 import { askLocal } from './lib/local.mjs'
 import { NAME, VERSION, HEALTH_PATH, stateFile, dataDir, readJSON, makeLogger, connected, optionsOf } from './lib/paths.mjs'
 
+const ms = (name, fallback) => (Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback)
 const IDLE_MS = 10 * 60 * 1000
-const CHECK_MS = Number(process.env.AGY_NATIVE_CHECK_MS) > 0 ? Number(process.env.AGY_NATIVE_CHECK_MS) : 60 * 1000
+const CHECK_MS = ms('AGY_NATIVE_CHECK_MS', 60 * 1000)
+// magpie checks on the endpoint every 30 seconds while the row is on; none for this
+// long, and magpie is gone (quit, or its plugin host stopped).
+const GONE_MS = ms('AGY_NATIVE_GONE_MS', 2 * 60 * 1000)
+// With magpie gone, the endpoint goes once nothing has used it for this long.
+const RETIRE_MS = ms('AGY_NATIVE_RETIRE_MS', 30 * 60 * 1000)
 // How often a successor tries the port while the endpoint in place finishes.
 const RETRY_MS = 50
 const dir = dataDir()
@@ -44,12 +51,14 @@ const proxy = createProxy({
   onIdle: () => handOver(),
 })
 
-function stop(why) {
+function stop(why, { handover = false } = {}) {
   if (stopping) return
   stopping = true
   log('info', `stopping: ${why}`)
-  setTimeout(() => process.exit(0), 3000).unref()
-  proxy.close().finally(() => process.exit(0))
+  // On Windows CLOUD_CODE_URL goes with the endpoint, unless a successor takes the port.
+  const forget = handover ? undefined : forgetVariable()
+  setTimeout(() => process.exit(0), process.platform === 'win32' ? 15000 : 3000).unref()
+  Promise.allSettled([proxy.close(), forget]).finally(() => process.exit(0))
 }
 
 // Asked to hand over (handover.mjs): go once the successor waits and no request is
@@ -67,9 +76,9 @@ function handOver() {
   const next = waitingSuccessor(dir)
   if (!next) return
   if (proxy.inFlight === 0) {
-    stop(`handing over to ${next.version} (pid ${next.pid})`)
+    stop(`handing over to ${next.version} (pid ${next.pid})`, { handover: true })
   } else if (Date.now() - handingOver > DRAIN_MS) {
-    stop(`handing over to ${next.version} (pid ${next.pid}) after ${DRAIN_MS / 60000} minutes, with ${proxy.inFlight} requests still in flight`)
+    stop(`handing over to ${next.version} (pid ${next.pid}) after ${DRAIN_MS / 60000} minutes, with ${proxy.inFlight} requests still in flight`, { handover: true })
   }
 }
 
@@ -141,41 +150,65 @@ log('info', `${NAME} ${VERSION} (pid ${process.pid}) on 127.0.0.1:${options.port
   (from ? `, taking over from ${from.version} (pid ${from.pid})` : ''))
 fs.writeFileSync(path.join(dir, 'daemon.pid'), String(process.pid))
 
-// Takes the shell block and Windows user environment entry that point at this
-// endpoint back out. The supervisor does that as soon as the row goes off, but
-// it isn't there to do it when the plugin is removed and magpie's plugin host
-// starts again first.
-let restoringWinEnv
+// Windows: takes CLOUD_CODE_URL out of HKCU\Volatile Environment if it points at this
+// endpoint (winenv.mjs).
+async function forgetVariable() {
+  if (process.platform !== 'win32' || process.env.AGY_NATIVE_WINDOWS_ENV === '0') return
+  try {
+    if (await forgetVolatile(`http://127.0.0.1:${options.port}`)) log('info', `CLOUD_CODE_URL taken out of ${VOLATILE_KEY}`)
+  } catch (error) {
+    log('error', `could not take CLOUD_CODE_URL out of ${VOLATILE_KEY}: ${error.message}`)
+  }
+}
+
+// Takes the shell block that points at this endpoint out of the profiles, and on
+// Windows the variable. The supervisor does that as soon as the row goes off, but it
+// isn't there to do it when the plugin is removed and magpie's plugin host starts
+// again first.
 function takeOutBlocks() {
+  forgetVariable()
+  takeOutOfProfiles('switched off in magpie')
+}
+
+function takeOutOfProfiles(why) {
   const backups = path.join(dir, 'backups')
   for (const { file: profile } of allProfiles(os.homedir(), process.env)) {
     try {
-      if (applyBlock(profile, undefined, backups, { port: options.port })) log('info', `switched off in magpie: CLOUD_CODE_URL block taken out of ${profile}`)
+      if (applyBlock(profile, undefined, backups, { port: options.port })) log('info', `${why}: CLOUD_CODE_URL block taken out of ${profile}`)
     } catch (error) {
       log('error', `could not update ${profile}: ${error.message}`)
     }
   }
-  restoringWinEnv ??= syncWindowsEnvironment({ enabled: false, port: options.port, dir })
-    .then(message => { if (message) log('info', `switched off in magpie: ${message}`) })
-    .catch(error => log('error', `could not restore the Windows user environment: ${error.message}`))
-    .finally(() => { restoringWinEnv = undefined })
-  return restoringWinEnv
 }
+
+const minutes = n => `${Math.round(n / 60000)} min`
 
 // Switched off in magpie: keep serving language servers started before, then go. The
 // block goes once the row has been off for two checks in a row, or as the endpoint
 // goes, whichever is first.
+//
+// The endpoint doesn't go with magpie: language servers started before keep their
+// CLOUD_CODE_URL, so it goes on serving their Google requests, and magpie's models
+// again once magpie is back. But once magpie has gone and nothing has used the endpoint
+// for half an hour, Antigravity is closed as well: it goes, and takes the block (on
+// Windows, the variable) out, so what starts next talks to Google directly. magpie
+// puts both back when it starts again. A request still in flight (a long generation)
+// keeps it.
 let offChecks = 0
-setInterval(async () => {
+setInterval(() => {
+  const idle = Date.now() - Math.max(proxy.stats.lastRequest, proxy.stats.started)
   if (connected(readJSON(file, {}))) {
     offChecks = 0
+    const gone = Date.now() - proxy.stats.lastSupervisor
+    if (!handingOver && proxy.inFlight === 0 && gone > GONE_MS && idle > RETIRE_MS) {
+      // stop() takes the variable out on Windows
+      takeOutOfProfiles('magpie gone, and the endpoint idle')
+      stop(`magpie gone for ${minutes(gone)}, and nothing used the endpoint for ${minutes(idle)}`)
+    }
     return
   }
   offChecks++
-  const idle = Date.now() - Math.max(proxy.stats.lastRequest, proxy.stats.started)
-  if (offChecks === 2 || idle > IDLE_MS) {
-    await Promise.race([takeOutBlocks(), new Promise(r => setTimeout(r, 5000))])
-  }
+  if (offChecks === 2 || idle > IDLE_MS) takeOutBlocks()
   if (idle > IDLE_MS) stop('switched off in magpie, and idle')
 }, CHECK_MS)
 process.on('unhandledRejection', reason => {

@@ -44,7 +44,7 @@ test('package.json declares the agent and the entry', () => {
   assert.equal(pkg.version, VERSION)
   assert.equal(pkg.main, './index.mjs')
   assert.equal(pkg.magpie.agent, './agent.js')
-  for (const file of ['index.mjs', 'agent.js', 'daemon.mjs']) assert.ok(pkg.files.includes(file))
+  for (const file of ['index.mjs', 'agent.js', 'daemon.mjs', 'native/']) assert.ok(pkg.files.includes(file))
 })
 
 test("the plugin's icon is icon.svg, in the form magpie takes", () => {

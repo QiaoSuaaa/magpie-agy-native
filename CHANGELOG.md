@@ -1,6 +1,25 @@
 # 更新日志 / Changelog
 
-本仓库基于上游 [hina1016/magpie-agy-native](https://github.com/hina1016/magpie-agy-native)（MIT 协议，v0.1.11）二次开发，以下记录本 fork 的新增与优化以及对应的上游版本历史。
+本仓库基于上游 [hina1016/magpie-agy-native](https://github.com/hina1016/magpie-agy-native)（MIT 协议，已同步至 v0.1.13）二次开发，以下记录本 fork 的新增与优化以及对应的上游版本历史。
+
+---
+
+## `0.1.13` 合并上游 `v0.1.12` – `v0.1.13` — 2026-12-03
+
+### 合并上游核心改进
+- **Google 流量改用 Go 原生转发器（`v0.1.13`）**：
+  - 引入预编译的 Go 1.27.4 转发器（`native/agy-native-forwarder-*`，源码见 `native-src/`）及 [lib/go-transport.mjs](lib/go-transport.mjs)、[lib/google-transport.mjs](lib/google-transport.mjs)，发往 Google Cloud Code 的请求通过 Go `crypto/tls` + `net/http`（ALPN `http/1.1`）转发，修复旧版 Bun `fetch` 的 TLS 指纹与附加请求头差异；`supervisor` 新增 `go-crashed` 健康探测自动拉起。
+- **Windows 脱离 magpie Job 独立启动 + 空闲自动退出（`v0.1.12`）**：
+  - 新增 [lib/winstart.mjs](lib/winstart.mjs)，通过 WMI（`Win32_Process.Create`）在 magpie 的 Job Object 之外启动 `daemon.mjs`，magpie 重启不再连带杀掉端点；[daemon.mjs](daemon.mjs) 支持检测 magpie 离线（2 分钟）且无在途请求（`inFlight === 0`）空闲 30 分钟后自动清理并退出。
+- **Windows 改用 `HKCU\Volatile Environment` + 保留进程内 Win32 FFI 极速广播**：
+  - 合并上游 [lib/winenv.mjs](lib/winenv.mjs)，将 `CLOUD_CODE_URL` 改写至 `HKCU\Volatile Environment`（Windows 注销/重启自动清空，不碰 `HKCU\Environment`；旧版本曾写入 `HKCU\Environment` 的会在升级后自动清理一次），同时保留本 fork 的 `bun:ffi` 进程内 Win32 API 读写与 Explorer 优先 `WM_SETTINGCHANGE` 广播（实测写入+广播 **~12ms**）。
+- **Windows 文件原子替换重试**：
+  - [lib/paths.mjs](lib/paths.mjs) 新增 `replaceFile()`，应对杀毒软件/索引服务导致的 `EPERM` / `EACCES` / `EBUSY` 短暂锁文件（最多重试 20 次）。
+- **Linux / macOS shell 与代理细节**：
+  - 新增 `loginShellOf()` 用户数据库回退、Linux `~/.bashrc` 支持、`curl`/`wget` 双兜底与交互式 shell 判定，以及 `undici` 依赖用于 Node 环境下代理支持。
+- **保留所有 Fork 定制**：
+  - 保留 `Antigravity Win Native` 名称、`shell: "off"` 默认值、Windows 禁用 `agy` CLI shell 注入（`ALLOW_WINDOWS_SHELL_INJECTION = false` 保留 fork 入口）、`windowsEnv: true`、`excludeProviders: ["agy-cli"]`、65s `keepAliveTimeout` + 15s SSE 心跳保活、守护进程瞬态断连异常兜底、`launch-windows.mjs` 启动器。
+- **测试验证**：Node 单元测试 127 项（125 通过、2 项非 Windows 跳过、0 失败）与 magpie 自带 Bun 1.4.5（16 项 `go-transport` + `winenv` 测试及 FFI 计时实测）全部通过。
 
 ---
 
@@ -42,6 +61,8 @@
 
 ## 上游版本历史（[hina1016/magpie-agy-native](https://github.com/hina1016/magpie-agy-native)）
 
+- **`0.1.13`（2026-12-03，`c4a929c`）**：Google 流量改由预编译 Go 1.27.4 原生转发器发出（匹配原版 TLS 指纹与请求头），Node 代理支持 `undici`。
+- **`0.1.12`（2026-12-02）**：支持 Windows（`HKCU\Volatile Environment` + WMI 脱离 Job 独立启动 + 文件原子替换重试 + 空闲自动退出）与 Linux（`~/.bashrc`、`loginShellOf`、`curl`/`wget` 回退）。
 - **`0.1.11`（2026-12-01，`2843156`）**：拒绝所有浏览器特征请求头（`Origin` / `Sec-Fetch-*`），仅信任本插件自身端点，精确恢复 shell 配置文件。
 - **`0.1.10`（2026-11-30，`8c85e13`）**：补回 magpie 推理签名，从用户侧发送工具调用结果。
 - **`0.1.9`（2026-11-29，`186bb7c`）**：限制仅服务本机 Antigravity 与 `agy` 请求。
