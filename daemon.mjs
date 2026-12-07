@@ -17,7 +17,7 @@ import { askLocal } from './lib/local.mjs'
 import { NAME, VERSION, HEALTH_PATH, stateFile, dataDir, readJSON, makeLogger, connected, optionsOf } from './lib/paths.mjs'
 
 const ms = (name, fallback) => (Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback)
-const IDLE_MS = 10 * 60 * 1000
+const IDLE_MS = ms('AGY_NATIVE_IDLE_MS', 10 * 60 * 1000)
 const CHECK_MS = ms('AGY_NATIVE_CHECK_MS', 60 * 1000)
 // magpie checks on the endpoint every 30 seconds while the row is on; none for this
 // long, and magpie is gone (quit, or its plugin host stopped).
@@ -237,8 +237,9 @@ setInterval(() => {
     return
   }
   offChecks++
-  if (offChecks === 2 || idle > IDLE_MS) takeOutBlocks()
-  if (idle > IDLE_MS) stop('switched off in magpie, and idle')
+  const retire = proxy.inFlight === 0 && idle > IDLE_MS
+  if (offChecks === 2 || retire) takeOutBlocks()
+  if (retire) stop('switched off in magpie, and idle')
 }, CHECK_MS)
 process.on('unhandledRejection', reason => {
   log('error', `unhandled rejection: ${reason?.stack || reason}`)

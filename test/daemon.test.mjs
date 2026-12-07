@@ -95,6 +95,71 @@ test('switched off with no supervisor left, the endpoint takes its own block out
   assert.match(log, /switched off in magpie: CLOUD_CODE_URL block taken out of .*\.zshrc/)
 })
 
+test('switching off native integration drains an active Google stream before retiring', { timeout: 30000 }, async t => {
+  const home = tempDir('agy-native-daemon-')
+  const data = path.join(home, 'data')
+  const state = path.join(home, 'agy-native.json')
+  fs.mkdirSync(data)
+  fs.writeFileSync(state, JSON.stringify({ enabled: true, gatewayUrl: 'http://127.0.0.1:9', gatewayKey: 'k', models: [] }))
+  const first = 'data: {"part":1}\n\n'
+  const last = 'data: {"part":2}\n\n'
+  let upstreamResponse
+  const google = http.createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    res.flushHeaders()
+    res.write(first)
+    upstreamResponse = res
+  })
+  await new Promise(resolve => google.listen(0, '127.0.0.1', resolve))
+  t.after(() => { google.closeAllConnections(); google.close() })
+
+  const port = await freePort()
+  const optionsFile = path.join(data, 'options.json')
+  const options = { port, upstream: `http://127.0.0.1:${google.address().port}` }
+  fs.writeFileSync(optionsFile, JSON.stringify(options))
+  const zshrc = path.join(home, '.zshrc')
+  fs.writeFileSync(zshrc, withBlock('# mine\n', blockFor('sh', port)))
+  const idleMs = 500
+  const env = {
+    PATH: process.env.PATH, HOME: home, USERPROFILE: home, SystemRoot: process.env.SystemRoot,
+    AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data, AGY_NATIVE_CHECK_MS: '100',
+    AGY_NATIVE_IDLE_MS: String(idleMs), AGY_NATIVE_WINDOWS_ENV: '0',
+  }
+  const child = spawn(process.execPath, [DAEMON], { env, stdio: 'ignore' })
+  t.after(() => child.kill())
+  let gone = false
+  const exited = new Promise(resolve => child.once('exit', code => { gone = true; resolve(code) }))
+  const url = `http://127.0.0.1:${port}`
+  const health = () => request(`${url}/__agy-native/health`).then(r => r.json()).catch(() => undefined)
+  await waitFor(async () => (await health())?.googleTransport === 'go')
+
+  let body = ''
+  let receivedFirst = false
+  const stream = new Promise((resolve, reject) => {
+    const req = http.request(`${url}/v1internal:streamGenerateContent?alt=sse`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+    }, res => {
+      res.on('data', chunk => { body += chunk; receivedFirst = body.includes(first) })
+      res.on('error', reject)
+      res.on('end', () => resolve({ status: res.statusCode, body }))
+    })
+    req.on('error', reject)
+    t.after(() => req.destroy())
+    req.end(JSON.stringify({ model: 'gemini-3-flash', request: { contents: [] } }))
+  }).catch(error => error)
+  await waitFor(() => receivedFirst)
+  fs.writeFileSync(optionsFile, JSON.stringify({ ...options, nativeEnabled: false }))
+  await waitFor(() => fs.readFileSync(zshrc, 'utf8') === '# mine\n')
+  await new Promise(resolve => setTimeout(resolve, idleMs + 500))
+  assert.equal(gone, false, 'an open stream prevents idle retirement')
+  assert.equal((await health())?.inFlight, 1)
+
+  upstreamResponse.end(last)
+  assert.deepEqual(await stream, { status: 200, body: first + last })
+  await waitFor(() => gone)
+  assert.equal(await exited, 0)
+})
+
 test('with magpie gone and nothing using it, the endpoint takes its block out and goes; magpie’s checks or requests keep it', { timeout: 60000 }, async t => {
   const home = tempDir('agy-native-daemon-')
   const data = path.join(home, 'data')

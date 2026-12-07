@@ -212,33 +212,42 @@ test('HEAD and 304 carry gzip metadata without trying to decode an absent body',
   await new Promise(resolve => server.close(resolve))
 })
 
-test('a crashed helper recovers new requests without replaying the old one', { skip: !available && 'run scripts/build-native.mjs first', timeout: 8000 }, async t => {
+test('concurrent requests share one helper recovery without replaying the old request', { skip: !available && 'run scripts/build-native.mjs first', timeout: 15000 }, async t => {
   const children = []
-  let calls = 0
+  const calls = []
   let received
   const dispatched = new Promise(resolve => { received = resolve })
   const server = http.createServer(async (req, res) => {
     for await (const _ of req) {}
-    calls++
-    if (calls === 1) { received(); return }
-    res.end('{}')
+    calls.push(req.url)
+    if (calls.length === 1) { received(); return }
+    res.end(req.url)
   })
   const port = await listen(server)
   const transport = createGoogleTransport({ origin: `http://127.0.0.1:${port}`, env: {}, spawnProcess: (...args) => { const child = spawn(...args); children.push(child); return child } })
+  t.after(async () => {
+    await transport.close()
+    for (const child of children) child.kill()
+    server.closeAllConnections()
+    await new Promise(resolve => server.close(resolve))
+  })
   const pending = transport.send({ pathAndQuery: '/old', body: Buffer.from('{}') }).catch(error => error)
   await dispatched
-  assert.equal(calls, 1)
   children[0].kill()
   assert.match((await pending).message, /exited/)
-  await new Promise(resolve => setTimeout(resolve, 25))
   assert.equal(transport.kind, 'go-crashed')
-  const response = await transport.send({ pathAndQuery: '/new', body: Buffer.from('{}') })
-  assert.equal(await response.text(), '{}')
-  assert.equal(calls, 2)
-  assert.ok(children.length >= 2)
-  await transport.close()
-  server.closeAllConnections()
-  await new Promise(resolve => server.close(resolve))
+
+  const paths = ['/new-1', '/new-2', '/new-3', '/new-4']
+  const send = async pathAndQuery => (await transport.send({ pathAndQuery, body: Buffer.from('{}') })).text()
+  const responses = paths.slice(0, 3).map(send)
+  // Let the first requests begin recovery; this one arrives while it is underway.
+  await Promise.resolve()
+  responses.push(send(paths[3]))
+  const results = await Promise.allSettled(responses)
+  assert.deepEqual(results.map(result => result.status === 'fulfilled' ? result.value : result.reason.message), paths)
+  assert.deepEqual(calls.sort(), ['/old', ...paths].sort())
+  assert.equal(children.length, 2, 'one original helper and one replacement')
+  assert.equal(transport.kind, 'go')
 })
 
 test('close completes after a spawn failure and never selects a live fallback afterwards', async () => {
