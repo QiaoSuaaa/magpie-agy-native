@@ -32,7 +32,10 @@ const dir = dataDir()
 const file = stateFile()
 fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
 const log = makeLogger(dir, { echo: process.env.AGY_NATIVE_ECHO === '1' })
-const options = optionsOf(readJSON(path.join(dir, 'options.json'), {}))
+const optionsFile = path.join(dir, 'options.json')
+const options = optionsOf(readJSON(optionsFile, {}))
+// The supervisor saves a toggle even when no replacement daemon is needed.
+const nativeEnabled = () => readJSON(optionsFile, options).nativeEnabled !== false
 if (process.env.AGY_NATIVE_PORT) options.port = Number(process.env.AGY_NATIVE_PORT)
 
 const tokenFile = path.join(dir, 'control.token')
@@ -48,7 +51,7 @@ if (!token) {
 let stopping = false
 let handingOver = 0
 const proxy = createProxy({
-  stateFile: file, dataDir: dir, options, log, token,
+  stateFile: file, dataDir: dir, options, log, token, nativeEnabled,
   onExit: () => stop('asked to make way'),
   onHandover: startHandover,
   onIdle: () => handOver(),
@@ -223,7 +226,7 @@ setInterval(() => {
   }
   lastCheck = now
   const idle = now - Math.max(proxy.stats.lastRequest, proxy.stats.started, woke)
-  if (connected(readJSON(file, {}))) {
+  if (nativeEnabled() && connected(readJSON(file, {}))) {
     offChecks = 0
     const gone = now - Math.max(proxy.stats.lastSupervisor, woke)
     if (!handingOver && proxy.inFlight === 0 && gone > GONE_MS && idle > RETIRE_MS) {

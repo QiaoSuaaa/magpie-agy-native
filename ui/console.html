@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antigravity Console</title>
+  <link rel="stylesheet" href="console.css">
+  <script defer src="_magpie/bridge.js"></script>
+  <script defer src="console.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="mark" aria-hidden="true">A</div>
+      <div>
+        <h1 id="title">Antigravity Console</h1>
+        <p id="intro">Choose where magpie models appear in Antigravity.</p>
+      </div>
+    </header>
+    <form id="settings">
+      <fieldset id="controls" disabled>
+        <label class="row primary" for="native">
+          <span><strong id="native-label">Native integration</strong><small id="native-help">Use the Antigravity Win Native row in Agents to grant model access.</small></span>
+          <input id="native" type="checkbox" role="switch" aria-describedby="native-help">
+        </label>
+        <label class="row" for="windows">
+          <span><strong id="windows-label">Windows App / IDE</strong><small id="windows-help">Set the Windows user environment for newly launched apps. Other new processes can inherit it too.</small></span>
+          <input id="windows" type="checkbox" role="switch" aria-describedby="windows-help">
+        </label>
+        <label class="row" for="shell">
+          <span><strong id="shell-label">Shell integration</strong><small id="shell-help">Applies on macOS and Linux. Windows shell profiles are left alone.</small></span>
+          <select id="shell" aria-describedby="shell-help">
+            <option value="off" id="shell-off">Off</option>
+            <option value="app" id="shell-app">App only</option>
+            <option value="all" id="shell-all">App and agy terminal</option>
+          </select>
+        </label>
+      </fieldset>
+      <footer>
+        <p id="status" role="status" aria-live="polite"></p>
+        <button id="save" type="submit" disabled>Save settings</button>
+      </footer>
+    </form>
+  </main>
+</body>
+</html>

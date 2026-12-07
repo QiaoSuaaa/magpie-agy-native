@@ -51,6 +51,8 @@ On Windows (PowerShell):
 Get-Content -Wait "$HOME\.config\magpie\agy-native\daemon.log"
 ```
 
+Open **Plugins → Antigravity Console** in the magpie sidebar to configure native integration, Windows App / IDE attachment and macOS / Linux terminal attachment for `agy`. The Agents row still grants model access. After saving, reopen Antigravity or your terminal to load the new settings.
+
 ## Features
 
 - **Added, not replaced**: Google's catalogue entries stay as they are, and magpie's come after them, tagged `magpie`. A model with reasoning levels gets a level submenu, as Gemini does.
@@ -68,6 +70,7 @@ Set them with `magpie plugin options magpie-agy-native '{…}'`, or with Options
 | Option | Default | Description |
 | --- | --- | --- |
 | `port` | `47390` | Port of the local endpoint, which listens on 127.0.0.1 only. |
+| `nativeEnabled` | `true` | Master switch for native integration. Turning it off removes automatic attachment and pauses the addition of magpie models to the native picker. |
 | `shell` | `off` | `off` (the default): no shell profile is changed, and `agy` in a terminal goes to Google as before; `all`: every interactive shell exports `CLOUD_CODE_URL`, so `agy` in a terminal gets the models too; `app`: the Antigravity app only. **Note: shell injection is disabled on Windows (desktop App / IDE only); this option applies on macOS / Linux.** |
 | `windowsEnv` | `true` | Windows only: when `true` (the default), once the local endpoint is up and answers as this plugin, in-process Win32 FFI writes `CLOUD_CODE_URL` into `HKCU\Volatile Environment` and sends an Explorer-first `WM_SETTINGCHANGE` broadcast (~13ms), so restarting Antigravity from its normal icon picks it up. Cleared when turned off, when another program holds the port, or automatically by Windows on sign-out/reboot. Set to `false` to disable and use `launch-windows.mjs` instead. |
 | `maxEntries` | `120` | The most entries to add; each reasoning level counts as one. |

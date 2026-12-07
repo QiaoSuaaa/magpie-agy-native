@@ -9,6 +9,7 @@ import { DEFAULT_API_PROVIDER, DEFAULT_MAX_ENTRIES } from '../lib/catalog.mjs'
 const read = file => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
 const READMES = ['README.md', 'README.en.md']
 const DEFAULTS = {
+  nativeEnabled: String(optionsOf({}).nativeEnabled),
   port: String(DEFAULT_PORT),
   shell: optionsOf({}).shell,
   windowsEnv: String(optionsOf({}).windowsEnv),

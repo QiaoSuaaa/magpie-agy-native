@@ -51,6 +51,8 @@ Windows 上（PowerShell）：
 Get-Content -Wait "$HOME\.config\magpie\agy-native\daemon.log"
 ```
 
+在 magpie 左侧 **插件 → Antigravity 控制台** 可设置原生接入、Windows App / IDE 自动接入和 macOS / Linux 的 `agy` 终端接入。Agents 页面中的插件行仍用于授权模型。保存后请重新打开 Antigravity 或终端，让新进程读取最新配置。
+
 ## 功能
 
 - **追加，不替换**：Google 下发的模型条目原样保留，magpie 的模型带 `magpie` 标签排在后面。有推理档位的模型，和 Gemini 一样带档位子菜单。
@@ -68,6 +70,7 @@ Get-Content -Wait "$HOME\.config\magpie\agy-native\daemon.log"
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
 | `port` | `47390` | 本地端点的端口，只监听 127.0.0.1。 |
+| `nativeEnabled` | `true` | 原生接入总开关。关闭后移除自动接入配置，并暂停向原生模型列表追加 magpie 模型。 |
 | `shell` | `off` | `off`（默认）：不改任何 shell 配置，终端里的 `agy` 照常直连 Google；`all`：所有交互式 shell 都导出 `CLOUD_CODE_URL`，终端里的 `agy` 也会追加模型；`app`：只对 Antigravity App 生效。**注意：Windows 上已关闭 shell 注入（仅支持桌面 App / IDE），该项仅在 macOS / Linux 生效。** |
 | `windowsEnv` | `true` | Windows 专用：`true`（默认）时，打开插件行且本地端点就绪后，通过进程内 Win32 FFI 自动把 `CLOUD_CODE_URL` 写入用户易失环境变量（`HKCU\Volatile Environment`）并优先广播给 Explorer（~13ms），直接点原图标重启 Antigravity 桌面 App 即可生效；关闭行、端口被占用或注销/重启后自动清除。设为 `false` 可关闭，改用桌面启动器 `launch-windows.mjs`。 |
 | `maxEntries` | `120` | 最多注入多少个条目，每个推理档位算一个。 |
