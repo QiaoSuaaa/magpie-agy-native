@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | English | [Changelog](CHANGELOG.md)
 
-> This fork is based on upstream [hina1016/magpie-agy-native](https://github.com/hina1016/magpie-agy-native) (MIT, synced through v0.1.13). The core architecture, Go forwarder, and Cloud Code proxy implementation come from upstream; this fork adds **in-process Windows Win32 FFI environment sync (~13ms Explorer-first broadcast)**, an **automatic `agy-cli` loop guard**, **default `shell: "off"`**, and **keep-alive / performance optimizations**.
+> This fork is based on upstream [hina1016/magpie-agy-native](https://github.com/hina1016/magpie-agy-native) (MIT, synced through v0.1.14). The core architecture, Go forwarder, and Cloud Code proxy implementation come from upstream; this fork adds **in-process Windows Win32 FFI environment sync (~13ms Explorer-first broadcast)**, an **automatic `agy-cli` loop guard**, **default `shell: "off"`**, and **keep-alive / performance optimizations**.
 
 `magpie-agy-native` is a [magpie](https://github.com/yetone/magpie) plugin that adds magpie's models to Antigravity's own model list, in the desktop app and in `agy` in the terminal.
 
@@ -142,7 +142,7 @@ So a web page can't use magpie's models through it, or reach Google through it. 
 
 [MIT](LICENSE).
 
-- **Upstream project**: This repository is a fork of [hina1016/magpie-agy-native](https://github.com/hina1016/magpie-agy-native) (MIT, synced through v0.1.13). The core Cloud Code proxy, Go forwarder, catalogue injection, Orchestrator integration, and original documentation are by the upstream author; this fork adds in-process Windows Win32 FFI environment sync and stability optimizations on top.
+- **Upstream project**: This repository is a fork of [hina1016/magpie-agy-native](https://github.com/hina1016/magpie-agy-native) (MIT, synced through v0.1.14). The core Cloud Code proxy, Go forwarder, catalogue injection, Orchestrator integration, and original documentation are by the upstream author; this fork adds in-process Windows Win32 FFI environment sync and stability optimizations on top.
 - Inspired by [AGY Lab](https://github.com/Fanch-hui/agy-lab): put a local endpoint between the language server and Google, add entries to the model catalogue, and serve those entries' generation requests. No AGY Lab code is used.
 - The two go about it differently. AGY Lab rebuilds and re-signs a copy of the app, and patches the language server and the UI. This project leaves the app alone: `CLOUD_CODE_URL` reroutes it, the entries' `apiProvider` keeps them clear of the 256K cap, a flag puts them on the Orchestrator's lists, and magpie serves the models. See [NOTICE.md](NOTICE.md).
 - The plugin icon is Antigravity's logo, taken from the icons magpie ships (MIT); the logo itself is Google's.

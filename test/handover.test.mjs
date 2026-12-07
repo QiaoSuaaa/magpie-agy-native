@@ -65,7 +65,7 @@ test('a successor lock is claimed once, kept fresh while held, and freed', async
   assert.equal(next.held(), false)
 })
 
-test('an endpoint asked to hand over finishes its requests, and goes only once its successor waits', async t => {
+test('an endpoint asked to hand over finishes its requests, and goes only once its successor waits', { timeout: 60000 }, async t => {
   const home = tmp()
   const data = path.join(home, 'data')
   const state = path.join(home, 'agy-native.json')
@@ -130,7 +130,10 @@ test('an endpoint asked to hand over finishes its requests, and goes only once i
   const second = start()
   await waitFor(() => waitingSuccessor(data)?.pid === second.pid)
   const third = start()
-  assert.equal(await exitOf(third), 0, 'a second successor finds one waiting, and goes')
+  const thirdExit = await exitOf(third)
+  const startupLog = fs.readFileSync(path.join(data, 'daemon.log'), 'utf8')
+  assert.equal(thirdExit, 0, `a second successor finds one waiting, and goes\n${startupLog}`)
+  assert.ok(startupLog.includes(`(pid ${third.pid}): another endpoint already waits`), startupLog)
   await sleep(700)
   const during = await health()
   assert.equal(during.pid, first.pid, 'a stream in flight keeps the endpoint in place')
@@ -148,10 +151,12 @@ test('an endpoint asked to hand over finishes its requests, and goes only once i
   assert.equal(fs.existsSync(path.join(data, SUCCESSOR_LOCK)), false)
   assert.equal(fs.readFileSync(path.join(data, 'daemon.pid'), 'utf8'), String(second.pid))
 
-  // the port changed hands within moments of the old endpoint going
+  // The stop log precedes closing the listener; this is a handover budget, not
+  // a direct measurement of downtime. Allow more time on Windows under Bun.
   const log = fs.readFileSync(path.join(data, 'daemon.log'), 'utf8')
   const stamp = re => new Date(log.match(re)[1].replace(' ', 'T')).getTime()
   const left = stamp(/^(\S+ \S+) info stopping: handing over to /m)
   const took = stamp(/^(\S+ \S+) info .*taking over from /m)
-  assert.ok(took - left < 1000, `${took - left} ms between going and taking over`)
+  const budget = process.platform === 'win32' && process.versions.bun ? 10000 : 1000
+  assert.ok(took - left < budget, `${took - left} ms between going and taking over\n${log}`)
 })

@@ -2,7 +2,7 @@
 
 简体中文 | [English](README.en.md) | [更新日志](CHANGELOG.md)
 
-> 本仓库基于上游项目 [hina1016/magpie-agy-native](https://github.com/hina1016/magpie-agy-native)（MIT 协议，已同步至 v0.1.13）二次开发，在其基础上提供 **Windows Win32 FFI 极速环境同步（~13ms Explorer 优先广播）**、**防回环过滤**、**默认不修改 shell 配置**以及**长连接保活与性能优化**。核心架构、Go 转发器与原理均源自上游。
+> 本仓库基于上游项目 [hina1016/magpie-agy-native](https://github.com/hina1016/magpie-agy-native)（MIT 协议，已同步至 v0.1.14）二次开发，在其基础上提供 **Windows Win32 FFI 极速环境同步（~13ms Explorer 优先广播）**、**防回环过滤**、**默认不修改 shell 配置**以及**长连接保活与性能优化**。核心架构、Go 转发器与原理均源自上游。
 
 `magpie-agy-native` 是一个 [magpie](https://github.com/yetone/magpie) 插件，把 magpie 里的模型追加进 Antigravity 自带的模型列表，桌面 App 和终端里的 `agy` 都适用。
 
@@ -142,7 +142,7 @@ Windows 上 `~` 是 `%USERPROFILE%`。
 
 [MIT](LICENSE)。
 
-- **上游项目**：本仓库 fork 自 [hina1016/magpie-agy-native](https://github.com/hina1016/magpie-agy-native)（MIT 协议，已同步至 v0.1.13），绝大部分核心代码、Cloud Code 代理架构、Go 转发器与文档均来自上游原作者，本仓库在其基础上补充 Windows Win32 FFI 极速环境同步与稳定性优化。
+- **上游项目**：本仓库 fork 自 [hina1016/magpie-agy-native](https://github.com/hina1016/magpie-agy-native)（MIT 协议，已同步至 v0.1.14），绝大部分核心代码、Cloud Code 代理架构、Go 转发器与文档均来自上游原作者，本仓库在其基础上补充 Windows Win32 FFI 极速环境同步与稳定性优化。
 - 灵感来自 [AGY Lab](https://github.com/Fanch-hui/agy-lab)：在语言服务和 Google 之间放一个本地端点，在模型目录里追加条目，再接管这些条目的生成请求。本项目没有使用 AGY Lab 的代码。
 - 两者做法不同。AGY Lab 重新打包并签名一份 App，修补语言服务和界面。本项目不改 App：用 `CLOUD_CODE_URL` 改道，用条目的 `apiProvider` 避开 256K 上限，用实验开关加入 Orchestrator 名单，模型由 magpie 提供。详见 [NOTICE.md](NOTICE.md)。
 - 插件图标是 Antigravity 的标志，取自 magpie 自带的图标（MIT）；标志本身归 Google 所有。
