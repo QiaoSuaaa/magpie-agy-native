@@ -70,6 +70,11 @@ before(async () => {
   googleServer = http.createServer(async (req, res) => {
     const body = await bodyOf(req)
     google.push({ path: req.url, auth: req.headers.authorization, body })
+    if (req.url === '/v1internal:testInterruptedResponse') {
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'content-length': '100' })
+      res.write('data: partial\n\n', () => res.destroy())
+      return
+    }
     if (req.url === '/v1internal:fetchAvailableModels') {
       const json = JSON.stringify(CATALOGUE)
       if (/gzip/.test(req.headers['accept-encoding'] || '')) {
@@ -246,6 +251,17 @@ test("magpie's refusal reaches the language server as a status it doesn't retry"
   const body = await response.json()
   assert.equal(body.error.status, 'FAILED_PRECONDITION')
   assert.match(body.error.message, /acme\/broken-model: magpie answered 429: every account is used up/)
+})
+
+test('an incomplete Google stream leaves a failure sample after a successful request', async () => {
+  await assert.rejects(post('/v1internal:testInterruptedResponse', {}))
+  await post('/v1internal:loadCodeAssist', {})
+  const { googleDiagnostics, googleFailure } = await (await request(base + '/__agy-native/health')).json()
+  assert.equal(googleDiagnostics.outcome, 'completed')
+  assert.equal(googleDiagnostics.status, 200)
+  assert.ok(Number.isFinite(googleDiagnostics.headersMs))
+  assert.equal(googleFailure.outcome, 'upstream-interrupted')
+  assert.equal(googleFailure.status, 200)
 })
 
 test('other Cloud Code calls pass through', async () => {

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -71,6 +72,9 @@ func TestNoBodyGzipIsMetadata(t *testing.T) {
 // This is the real process, not run() with os.Stdout replaced across test runners.
 func TestHelperExitsAtEndOfStdin(t *testing.T) {
 	binary := t.TempDir() + "/forwarder"
+	if runtime.GOOS == "windows" {
+		binary += ".exe"
+	}
 	command := exec.Command("go", "build", "-o", binary, ".")
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, output)

@@ -15,6 +15,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"os"
 	"strings"
@@ -44,6 +45,50 @@ type Message struct {
 	Data    []byte   `json:"data,omitempty"`
 	Error   string   `json:"error,omitempty"`
 	Version string   `json:"version,omitempty"`
+	Timing  *Timing  `json:"timing,omitempty"`
+}
+
+type Timing struct {
+	ConnectionMS *int64 `json:"connectionMs,omitempty"`
+	FirstByteMS  *int64 `json:"firstByteMs,omitempty"`
+	Reused       bool   `json:"reused"`
+}
+
+func traceRequest(req *http.Request) (*http.Request, func() *Timing) {
+	var mu sync.Mutex
+	var acquiring time.Time
+	var timing Timing
+	started := time.Now()
+	trace := &httptrace.ClientTrace{
+		GetConn: func(string) {
+			mu.Lock()
+			defer mu.Unlock()
+			acquiring = time.Now()
+			timing.ConnectionMS = nil
+			timing.Reused = false
+		},
+		GotConn: func(info httptrace.GotConnInfo) {
+			mu.Lock()
+			defer mu.Unlock()
+			if !acquiring.IsZero() {
+				elapsed := time.Since(acquiring).Milliseconds()
+				timing.ConnectionMS = &elapsed
+			}
+			timing.Reused = info.Reused
+		},
+		GotFirstResponseByte: func() {
+			mu.Lock()
+			defer mu.Unlock()
+			elapsed := time.Since(started).Milliseconds()
+			timing.FirstByteMS = &elapsed
+		},
+	}
+	return req.WithContext(httptrace.WithClientTrace(req.Context(), trace)), func() *Timing {
+		mu.Lock()
+		defer mu.Unlock()
+		snapshot := timing
+		return &snapshot
+	}
 }
 
 type call struct {
@@ -235,9 +280,10 @@ func (f *forwarder) serve(entry *call, message Message) {
 			client = f.emptyOnce
 		}
 	}
+	httpRequest, snapshot := traceRequest(httpRequest)
 	response, err := client.Do(httpRequest)
 	if err != nil {
-		f.emit(Message{Type: "error", ID: message.ID, Error: err.Error()})
+		f.emit(Message{Type: "error", ID: message.ID, Error: err.Error(), Timing: snapshot()})
 		return
 	}
 	body, err := decodedBody(response)
@@ -255,7 +301,7 @@ func (f *forwarder) serve(entry *call, message Message) {
 			headers = append(headers, Header{Name: name, Value: value})
 		}
 	}
-	if err := f.emit(Message{Type: "head", ID: message.ID, Status: response.StatusCode, Headers: headers}); err != nil {
+	if err := f.emit(Message{Type: "head", ID: message.ID, Status: response.StatusCode, Headers: headers, Timing: snapshot()}); err != nil {
 		return
 	}
 	buffer := make([]byte, chunkSize)

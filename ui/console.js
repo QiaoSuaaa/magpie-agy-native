@@ -7,7 +7,7 @@
     'native-label': '原生接入', 'native-help': '模型授权由 Agents 页面中的 Antigravity Win Native 开关管理。',
     'windows-label': 'Windows App / IDE 自动接入', 'windows-help': '同步 Windows 用户环境变量，之后启动的其他进程也可能继承。',
     'shell-label': '终端 agy 与 shell 接入', 'shell-help': '适用于 macOS 和 Linux。Windows 不修改 shell 配置。',
-    'shell-off': '关闭', 'shell-app': '仅 App', 'shell-all': 'App 和终端 agy', save: '保存设置',
+    'shell-off': '关闭', 'shell-app': '仅 App', 'shell-all': 'App 和终端 agy', save: '保存设置', runtime: '查看运行状态',
   }
   const messages = {
     en: ['Open this page from magpie’s Plugins sidebar.', 'Could not load settings. Reopen this page to retry.', 'Saving…', 'Saved. Reopen Antigravity or your terminal to apply the settings.', 'Could not save settings. Try again.'],
@@ -24,6 +24,13 @@
     native.checked = options.nativeEnabled !== false
     windows.checked = options.windowsEnv !== false
     shell.value = ['off', 'app', 'all'].includes(options.shell) ? options.shell : 'off'
+    const port = Number(options.statusPort)
+    const statusPort = Number.isInteger(port) && port > 1024 && port < 65536 ? port : 47391
+    const runtime = $('runtime')
+    const target = new URL(bridge.service || `http://127.0.0.1:${statusPort}/`)
+    if (lang === 'zh') target.searchParams.set('lang', 'zh')
+    runtime.href = target.href
+    runtime.hidden = false
   }
 
   async function load() {

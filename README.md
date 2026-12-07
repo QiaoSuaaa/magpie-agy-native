@@ -53,6 +53,8 @@ Get-Content -Wait "$HOME\.config\magpie\agy-native\daemon.log"
 
 在 magpie 左侧 **插件 → Antigravity 控制台** 可设置原生接入、Windows App / IDE 自动接入和 macOS / Linux 的 `agy` 终端接入。Agents 页面中的插件行仍用于授权模型。保存后请重新打开 Antigravity 或终端，让新进程读取最新配置。
 
+控制台的「查看运行状态」显示守护进程版本、原生接入和 Windows 环境变量状态、Go / Bun 转发方式，以及最近一次 Google 请求的耗时与最近一次网络故障。状态页默认监听 `127.0.0.1:47391`，端口冲突时可通过插件选项 `statusPort` 调整。诊断只保存在运行中的守护进程，重启后清空。
+
 ## 功能
 
 - **追加，不替换**：Google 下发的模型条目原样保留，magpie 的模型带 `magpie` 标签排在后面。有推理档位的模型，和 Gemini 一样带档位子菜单。

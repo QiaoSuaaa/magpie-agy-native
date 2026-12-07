@@ -36,6 +36,8 @@ button:disabled, fieldset:disabled :is(select, input) { opacity: .6; cursor: def
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 footer { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-block-start: 16px; }
 #status { color: var(--subtle); font-size: 13px; overflow-wrap: anywhere; }
+.runtime { margin-block-start: 22px; }
+.runtime a { color: var(--accent); text-underline-offset: 3px; }
 @media (max-width: 460px) {
   .row:last-child { grid-template-columns: 1fr; }
   .row:last-child select { justify-self: start; }

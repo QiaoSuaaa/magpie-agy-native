@@ -53,6 +53,8 @@ Get-Content -Wait "$HOME\.config\magpie\agy-native\daemon.log"
 
 Open **Plugins → Antigravity Console** in the magpie sidebar to configure native integration, Windows App / IDE attachment and macOS / Linux terminal attachment for `agy`. The Agents row still grants model access. After saving, reopen Antigravity or your terminal to load the new settings.
 
+Use **View runtime status** to see the daemon version, attachment status, Go or Bun transport, and timing and failure details for Google requests. The status page listens on `127.0.0.1:47391` by default. Set the plugin option `statusPort` if that port is in use. Diagnostics are kept in memory and reset when the daemon restarts.
+
 ## Features
 
 - **Added, not replaced**: Google's catalogue entries stay as they are, and magpie's come after them, tagged `magpie`. A model with reasoning levels gets a level submenu, as Gemini does.
