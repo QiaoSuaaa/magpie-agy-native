@@ -73,12 +73,13 @@ test('switched off with no supervisor left, the endpoint takes its own block out
   assert.match(log, /switched off in magpie: CLOUD_CODE_URL block taken out of .*\.zshrc/)
 })
 
-test('with magpie gone and nothing using it, the endpoint takes its block out and goes; magpie’s checks or requests keep it', { timeout: 30000 }, async t => {
+test('with magpie gone and nothing using it, the endpoint takes its block out and goes; magpie’s checks or requests keep it', { timeout: 60000 }, async t => {
   const home = tempDir('agy-native-daemon-')
   const data = path.join(home, 'data')
   const state = path.join(home, 'agy-native.json')
   fs.mkdirSync(data)
-  fs.writeFileSync(state, JSON.stringify({ enabled: true, gatewayUrl: 'http://127.0.0.1:9', gatewayKey: 'k', models: [] }))
+  // Don't arm the short retirement window until the test host is connected.
+  fs.writeFileSync(state, '{}')
   // Leave room for scheduler delays on Windows/Bun. The long request must
   // still outlast both retirement thresholds.
   const idleMs = process.platform === 'win32' && process.versions.bun ? 3000 : 300
@@ -88,7 +89,6 @@ test('with magpie gone and nothing using it, the endpoint takes its block out an
   const port = await freePort()
   fs.writeFileSync(path.join(data, 'options.json'), JSON.stringify({ port, upstream: `http://127.0.0.1:${google.address().port}` }))
   const zshrc = path.join(home, '.zshrc')
-  fs.writeFileSync(zshrc, withBlock('# mine\n', blockFor('sh', port)))
 
   const env = {
     PATH: process.env.PATH, HOME: home, USERPROFILE: home, SystemRoot: process.env.SystemRoot, AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data,
@@ -100,7 +100,19 @@ test('with magpie gone and nothing using it, the endpoint takes its block out an
   const exited = new Promise(resolve => child.on('exit', code => resolve((gone = true) && code)))
   const ask = (pathname, headers = {}) => request(`http://127.0.0.1:${port}${pathname}`, { headers }).catch(() => undefined)
   const health = () => ask('/__agy-native/health').then(r => r?.json())
-  await waitFor(health)
+  const supervisorHeaders = { 'x-agy-native-supervisor': '1' }
+  // The host is present from the first probe. Keep checking while the helper
+  // starts so setup delays don't consume the test's short retirement window.
+  await waitFor(async () => {
+    const up = await ask('/__agy-native/health', supervisorHeaders).then(r => r?.json())
+    if (gone || up?.googleTransport === 'bun-fallback') {
+      const log = path.join(data, 'daemon.log')
+      throw new Error(`endpoint did not start with the Go transport:\n${fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '(no daemon log)'}`)
+    }
+    return up?.googleTransport === 'go'
+  })
+  fs.writeFileSync(zshrc, withBlock('# mine\n', blockFor('sh', port)))
+  fs.writeFileSync(state, JSON.stringify({ enabled: true, gatewayUrl: 'http://127.0.0.1:9', gatewayKey: 'k', models: [] }))
   const keep = async (ms, pathname, headers) => {
     for (const end = Date.now() + ms; Date.now() < end && !gone;) {
       await ask(pathname, headers)
