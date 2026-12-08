@@ -53,7 +53,7 @@
       "windowsEnv": true,
       "maxEntries": 120,
       "orchestrator": "both",
-      "excludeProviders": ["agy-cli"],
+      "excludeProviders": [],
       "upstream": "https://daily-cloudcode-pa.googleapis.com",
       "proxy": ""
     }

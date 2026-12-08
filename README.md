@@ -78,7 +78,7 @@ Get-Content -Wait "$HOME\.config\magpie\agy-native\daemon.log"
 | `windowsEnv` | `true` | Windows 专用：`true`（默认）时，打开插件行且本地端点就绪后，通过进程内 Win32 FFI 自动把 `CLOUD_CODE_URL` 写入用户易失环境变量（`HKCU\Volatile Environment`）并优先广播给 Explorer（~13ms），直接点原图标重启 Antigravity 桌面 App 即可生效；关闭行、端口被占用或注销/重启后自动清除。设为 `false` 可关闭，改用桌面启动器 `launch-windows.mjs`。 |
 | `maxEntries` | `120` | 最多注入多少个条目，每个推理档位算一个。 |
 | `orchestrator` | `both` | magpie 模型在 Orchestrator 里能担任的角色：`both`（编排和执行）、`executors`（只执行）、`off`（都不行，同时也不再保持开关刷新走 Cloud Code，见下文）。 |
-| `excludeProviders` | `["agy-cli"]` | 注入模型时自动跳过的服务商前缀，默认排除 `agy-cli`（本机 `agy` 登录提供的模型，避免绕回自己形成回环）。设为 `[]` 可关闭过滤。 |
+| `excludeProviders` | `[]` | 注入模型时跳过的服务商前缀；默认为空，按 magpie 的模型列表配置显示（保留 Google 原生模型的同时一并显示）。如需排除本机 `agy-cli` 模型，可设为 `["agy-cli"]`。 |
 | `upstream` | `https://daily-cloudcode-pa.googleapis.com` | Google Cloud Code 的地址。 |
 | `proxy` | 空 | 连接 Google 时用的 HTTP 代理；留空则使用 `HTTPS_PROXY`。 |
 | `apiProvider` | `API_PROVIDER_OPENAI_RESPONSES_VERTEX` | 注入条目声明的 apiProvider。改成 Google 系的值，会重新受 256K 上限约束。 |

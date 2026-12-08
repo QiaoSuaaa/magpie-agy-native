@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { normalizeModel, groupsFor, resolveVariant, slugOf } from '../lib/models.mjs'
-import { injectCatalogue, DEFAULT_API_PROVIDER, CAPPED_API_PROVIDERS } from '../lib/catalog.mjs'
+import { injectCatalogue, modelProviderFor, DEFAULT_API_PROVIDER, CAPPED_API_PROVIDERS } from '../lib/catalog.mjs'
 import { PlaceholderPool, BAND } from '../lib/placeholders.mjs'
 import { injectRoles, roleIds, keepMendelOnCloudCode } from '../lib/flags.mjs'
 import { tempDir } from './tempdir.mjs'
@@ -99,6 +99,8 @@ test("injectCatalogue adds magpie entries after Google's and leaves Google's as 
   assert.equal(added.length, 4)
   const entry = catalogue.models['magpie-acme-gpt-6.2-sol-high']
   assert.equal(entry.apiProvider, DEFAULT_API_PROVIDER)
+  assert.equal(entry.modelProvider, 'MODEL_PROVIDER_OPENAI')
+  assert.equal(catalogue.models['magpie-deepseek-deepseek-v4-pro'].modelProvider, 'MODEL_PROVIDER_DEEPSEEK')
   assert.ok(!CAPPED_API_PROVIDERS.has(entry.apiProvider), 'the default provider is not one the 256K cap applies to')
   assert.equal(entry.maxTokens, 922000)
   assert.equal(entry.maxOutputTokens, 128000)
@@ -119,6 +121,17 @@ test("injectCatalogue adds magpie entries after Google's and leaves Google's as 
 // at maxTokens − max(maxOutputTokens, 40000). A model whose output equals its window
 // (grok-4.7, 500K/500K) declares half of it, leaving the other half to the conversation.
 // A fixed 64K cap was proposed for this repo and declined (2026-11-30).
+test('modelProviderFor maps known model vendors to Antigravity ModelProvider enums', () => {
+  assert.equal(modelProviderFor({ ref: 'agy-cli/claude-opus-5-5', label: 'Claude Opus 5.5 · agy-cli' }), 'MODEL_PROVIDER_ANTHROPIC')
+  assert.equal(modelProviderFor({ ref: 'agy-cli/gemini-4-neon', label: 'Gemini 4 Neon · agy-cli' }), 'MODEL_PROVIDER_GOOGLE')
+  assert.equal(modelProviderFor({ ref: 'qlcoderFast/gpt-6.2-sol', label: 'GPT-6.2 Sol · qlcoderFast' }), 'MODEL_PROVIDER_OPENAI')
+  assert.equal(modelProviderFor({ ref: 'acme/grok-4.7', label: 'Grok 4.7' }), 'MODEL_PROVIDER_XAI')
+  assert.equal(modelProviderFor({ ref: 'workbuddy/deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash · WorkBuddy' }), 'MODEL_PROVIDER_DEEPSEEK')
+  assert.equal(modelProviderFor({ ref: 'workbuddy/glm-5.4', label: 'GLM-5.4 · WorkBuddy' }), 'MODEL_PROVIDER_GLM')
+  assert.equal(modelProviderFor({ ref: 'workbuddy/kimi-k3.1-pro', label: 'Kimi K3.1 Pro · WorkBuddy' }), 'MODEL_PROVIDER_KIMI')
+  assert.equal(modelProviderFor({ ref: 'workbuddy/hy4', label: 'Hy4 · WorkBuddy' }), 'MODEL_PROVIDER_GOOGLE')
+})
+
 test('magpie-only mode removes native entries, families and sort references without leaving an empty picker', () => {
   const native = googleCatalogue()
   const { catalogue, added } = injectCatalogue(native, groupsFor(MODELS), pool(), { showGoogleModels: false })

@@ -78,7 +78,7 @@ Set them with `magpie plugin options magpie-agy-native '{…}'`, or with Options
 | `windowsEnv` | `true` | Windows only: when `true` (the default), once the local endpoint is up and answers as this plugin, in-process Win32 FFI writes `CLOUD_CODE_URL` into `HKCU\Volatile Environment` and sends an Explorer-first `WM_SETTINGCHANGE` broadcast (~13ms), so restarting Antigravity from its normal icon picks it up. Cleared when turned off, when another program holds the port, or automatically by Windows on sign-out/reboot. Set to `false` to disable and use `launch-windows.mjs` instead. |
 | `maxEntries` | `120` | The most entries to add; each reasoning level counts as one. |
 | `orchestrator` | `both` | The Orchestrator roles magpie models can take: `both` (orchestrator and executor), `executors` (executor only), or `off` (neither; flag polls are then no longer kept on Cloud Code, see below). |
-| `excludeProviders` | `["agy-cli"]` | Provider prefixes skipped automatically when injecting models. Defaults to `["agy-cli"]` (models served by local `agy`'s own Google sign-in, preventing a feedback loop). Set to `[]` to disable. |
+| `excludeProviders` | `[]` | Provider prefixes skipped when injecting models. Empty by default so the plugin follows magpie's own model list alongside Google's native models. Set to `["agy-cli"]` to exclude local `agy-cli` models. |
 | `upstream` | `https://daily-cloudcode-pa.googleapis.com` | Google's Cloud Code address. |
 | `proxy` | empty | HTTP proxy for the connection to Google; when empty, `HTTPS_PROXY` is used. |
 | `apiProvider` | `API_PROVIDER_OPENAI_RESPONSES_VERTEX` | The apiProvider the added entries declare. A Google one brings the 256K cap back. |
