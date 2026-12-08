@@ -51,7 +51,7 @@ if (!token) {
 let stopping = false
 let handingOver = 0
 const proxy = createProxy({
-  stateFile: file, dataDir: dir, options, log, token, nativeEnabled,
+  stateFile: file, dataDir: dir, options, optionsFile, log, token, nativeEnabled,
   onExit: () => stop('asked to make way'),
   onHandover: startHandover,
   onIdle: () => handOver(),

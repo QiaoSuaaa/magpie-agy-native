@@ -133,15 +133,46 @@ test('options changed: the endpoint hands over to a new one instead of being sto
   const first = await waitFor(() => health(port))
   supervisor.stop()
 
-  // the plugin host comes back with other options
-  supervisor = start({ port, upstream: 'http://127.0.0.1:9', shell: 'off', maxEntries: 50 })
+  // the plugin host comes back with a changed transport option: must hand over
+  supervisor = start({ port, upstream: 'http://127.0.0.1:10', shell: 'off' })
   const next = await waitFor(async () => {
     const now = await health(port)
     return now && now.pid !== first.pid && now
   }, 15000)
-  assert.match(next.optionsKey, /"maxEntries":50/)
+  assert.match(next.optionsKey, /"upstream":"http:\/\/127\.0\.0\.1:10"/)
   assert.ok(logs.some(line => line.includes('updating the endpoint') && line.includes('options changed')), logs.join('\n'))
   assert.ok(!logs.some(line => line.includes('restarting the endpoint')), logs.join('\n'))
+})
+
+test('hot-reloadable options update in-place without handing over the endpoint', async t => {
+  const home = tempDir('agy-native-home-')
+  const state = path.join(home, '.config', 'magpie', 'agy-native.json')
+  const data = path.join(home, '.config', 'magpie', 'agy-native')
+  fs.mkdirSync(path.dirname(state), { recursive: true })
+  fs.writeFileSync(state, JSON.stringify({ enabled: true, gatewayUrl: 'http://127.0.0.1:9', gatewayKey: 'k', models: [] }))
+  const port = await freePort()
+  const env = { ...homeEnv(home), AGY_NATIVE_STATE: state, AGY_NATIVE_DATA: data, AGY_NATIVE_WINDOWS_ENV: '0' }
+  const logs = []
+  const start = options => startSupervisor({
+    options, env, home, loginShell: '/bin/zsh', platform: 'darwin', execPath: process.execPath, checkEvery: 200,
+    log: (level, message) => logs.push(`${level} ${message}`),
+  })
+  let supervisor = start({ port, upstream: 'http://127.0.0.1:9', shell: 'off', showGoogleModels: true })
+  t.after(() => {
+    supervisor.stop()
+    stopDaemon(data)
+  })
+  const first = await waitFor(() => health(port))
+  supervisor.stop()
+
+  // Changing non-transport options writes options.json and hot-reloads on the same daemon pid
+  supervisor = start({ port, upstream: 'http://127.0.0.1:9', shell: 'off', showGoogleModels: false, maxEntries: 50 })
+  const updated = await waitFor(async () => {
+    const now = await health(port)
+    return now && /"maxEntries":50/.test(now.optionsKey) && /"showGoogleModels":false/.test(now.optionsKey) && now
+  }, 5000)
+  assert.equal(updated.pid, first.pid, 'same daemon pid stays alive without handover')
+  assert.ok(!logs.some(line => line.includes('updating the endpoint')), logs.join('\n'))
 })
 
 // The default: a shell profile is not written unless "shell" asks for it, so agy

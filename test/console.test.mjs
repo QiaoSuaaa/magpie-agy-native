@@ -40,7 +40,9 @@ test('console saves the native model visibility directly and renders inline runt
   assert.match(html, /id="save" type="button"/)
   let saved = { port: 47390 }
   const snapshot = {
-    at: Date.now(), integration: 'active', version: '0.1.17', models: 4, transport: 'go', windowsAttached: true,
+    at: Date.now(), integration: 'active', version: '0.1.17', models: 4,
+    lastCatalogueAt: Date.now() - 30000, lastCatalogueModels: 4, cataloguePending: false,
+    transport: 'go', windowsAttached: true,
     latest: { outcome: 'completed', status: 200, connectionMs: 0, firstByteMs: 38, reused: true },
   }
   const elements = open({
@@ -58,6 +60,8 @@ test('console saves the native model visibility directly and renders inline runt
   const text = elements['runtime-details'].children.map(node => node.textContent)
   assert.ok(text.includes('运行中'))
   assert.ok(text.includes('0.1.17'))
+  assert.ok(text.includes('模型目录同步'))
+  assert.ok(text.some(line => line.includes('已同步')))
   assert.ok(text.includes('Go 转发器'))
   assert.ok(text.includes('已注入'))
   elements.google.checked = false

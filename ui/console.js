@@ -46,8 +46,14 @@
       stale: seconds => `Snapshot is ${seconds}s old; the plugin may not be running in the background.`,
       updated: seconds => `Updated ${seconds}s ago.`,
       fields: {
-        integration: 'Integration', version: 'Version', models: 'Models',
+        integration: 'Integration', version: 'Version', models: 'Models', catalogue: 'Model list sync',
         transport: 'Google transport', windows: 'Windows env', latest: 'Latest Google request', failure: 'Latest Google failure',
+      },
+      catalogue: {
+        age: seconds => (seconds < 60 ? `${seconds}s` : `${Math.round(seconds / 60)}m`),
+        synced: age => `Synced (${age} ago)`,
+        pending: age => (age ? `Pending Antigravity refresh (last synced ${age} ago; ~5m auto-refresh or Reload Window)` : 'Waiting for Antigravity to fetch (open or Reload Window)'),
+        never: 'Not fetched yet',
       },
       integration: { active: 'Active', waiting: 'Waiting for daemon', unauthorized: 'Waiting for magpie authorization', off: 'Disabled' },
       transport: { go: 'Go forwarder', 'bun-fallback': 'Bun fallback', 'go-crashed': 'Go forwarder crashed', starting: 'Starting', restarting: 'Restarting' },
@@ -61,8 +67,14 @@
       stale: seconds => `状态快照已停留在 ${seconds} 秒前，插件可能未在后台运行。`,
       updated: seconds => `最近更新：${seconds} 秒前。`,
       fields: {
-        integration: '接入状态', version: '版本', models: '已注入模型数',
+        integration: '接入状态', version: '版本', models: '已注入模型数', catalogue: '模型目录同步',
         transport: 'Google 转发通道', windows: 'Windows 环境变量', latest: '最近 Google 请求', failure: '最近 Google 失败',
+      },
+      catalogue: {
+        age: seconds => (seconds < 60 ? `${seconds} 秒` : `${Math.round(seconds / 60)} 分钟`),
+        synced: age => `已同步（${age}前）`,
+        pending: age => (age ? `待同步（上次拉取于 ${age}前，约 5 分钟内自动刷新，或重载窗口）` : '等待 Antigravity 拉取（打开或重载窗口后生效）'),
+        never: '尚未拉取',
       },
       integration: { active: '运行中', waiting: '等待守护进程', unauthorized: '等待 magpie 授权', off: '已关闭' },
       transport: { go: 'Go 转发器', 'bun-fallback': 'Bun 回退模式', 'go-crashed': 'Go 转发器异常退出', starting: '正在启动', restarting: '正在重启' },
@@ -97,6 +109,13 @@
     if (snapshot.integration) rows.push([copy.fields.integration, copy.integration[snapshot.integration] || snapshot.integration])
     if (snapshot.version) rows.push([copy.fields.version, snapshot.version])
     if (Number.isInteger(snapshot.models)) rows.push([copy.fields.models, String(snapshot.models)])
+    if (snapshot.integration === 'active' && (typeof snapshot.cataloguePending === 'boolean' || Number.isFinite(snapshot.lastCatalogueAt))) {
+      const age = Number.isFinite(snapshot.lastCatalogueAt)
+        ? copy.catalogue.age(Math.max(0, Math.round((Date.now() - snapshot.lastCatalogueAt) / 1000)))
+        : ''
+      const syncText = snapshot.cataloguePending ? copy.catalogue.pending(age) : age ? copy.catalogue.synced(age) : copy.catalogue.never
+      rows.push([copy.fields.catalogue, syncText])
+    }
     if (snapshot.transport) rows.push([copy.fields.transport, copy.transport[snapshot.transport] || snapshot.transport])
     if (typeof snapshot.windowsAttached === 'boolean') rows.push([copy.fields.windows, copy.attached[snapshot.windowsAttached ? 0 : 1]])
     if (snapshot.latest) rows.push([copy.fields.latest, formatSample(snapshot.latest, copy)])
