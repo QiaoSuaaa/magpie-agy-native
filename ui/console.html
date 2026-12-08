@@ -27,6 +27,10 @@
           <span><strong id="windows-label">Windows App / IDE</strong><small id="windows-help">Set the Windows user environment for newly launched apps. Other new processes can inherit it too.</small></span>
           <input id="windows" type="checkbox" role="switch" aria-describedby="windows-help">
         </label>
+        <label class="row" for="google">
+          <span><strong id="google-label">Show Google’s native models</strong><small id="google-help">Turn off to list only magpie models when available. Existing conversations keep their routing.</small></span>
+          <input id="google" type="checkbox" role="switch" aria-describedby="google-help">
+        </label>
         <label class="row" for="shell">
           <span><strong id="shell-label">Shell integration</strong><small id="shell-help">Applies on macOS and Linux. Windows shell profiles are left alone.</small></span>
           <select id="shell" aria-describedby="shell-help">
@@ -38,10 +42,18 @@
       </fieldset>
       <footer>
         <p id="status" role="status" aria-live="polite"></p>
-        <button id="save" type="submit" disabled>Save settings</button>
+        <button id="retry" type="button" hidden>Retry loading</button>
+        <button id="save" type="button" disabled>Save settings</button>
       </footer>
     </form>
-    <p class="runtime"><a id="runtime" hidden>View runtime status</a></p>
+    <section class="runtime" aria-labelledby="runtime-title">
+      <div class="runtime-header">
+        <h2 id="runtime-title">Runtime status</h2>
+        <button id="runtime-refresh" type="button">Refresh</button>
+      </div>
+      <p id="runtime-note" role="status" aria-live="polite"></p>
+      <dl id="runtime-details" hidden></dl>
+    </section>
   </main>
 </body>
 </html>

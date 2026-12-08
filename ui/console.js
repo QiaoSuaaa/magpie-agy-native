@@ -6,8 +6,9 @@
     title: 'Antigravity 控制台', intro: '设置在哪些入口使用 magpie 模型。',
     'native-label': '原生接入', 'native-help': '模型授权由 Agents 页面中的 Antigravity Win Native 开关管理。',
     'windows-label': 'Windows App / IDE 自动接入', 'windows-help': '同步 Windows 用户环境变量，之后启动的其他进程也可能继承。',
+    'google-label': '显示 Google 原生模型', 'google-help': '关闭后，有可用的 magpie 模型时只显示 magpie 模型，不改变已有会话的请求路由。',
     'shell-label': '终端 agy 与 shell 接入', 'shell-help': '适用于 macOS 和 Linux。Windows 不修改 shell 配置。',
-    'shell-off': '关闭', 'shell-app': '仅 App', 'shell-all': 'App 和终端 agy', save: '保存设置', runtime: '查看运行状态',
+    'shell-off': '关闭', 'shell-app': '仅 App', 'shell-all': 'App 和终端 agy', save: '保存设置', 'runtime-title': '运行状态', 'runtime-refresh': '刷新',
   }
   const messages = {
     en: ['Open this page from magpie’s Plugins sidebar.', 'Could not load settings. Reopen this page to retry.', 'Saving…', 'Saved. Reopen Antigravity or your terminal to apply the settings.', 'Could not save settings. Try again.'],
@@ -18,19 +19,119 @@
   const native = $('native')
   const windows = $('windows')
   const shell = $('shell')
+  const google = $('google')
+  const retry = $('retry')
+  const runtimeRefresh = $('runtime-refresh')
+  const runtimeNote = $('runtime-note')
+  const runtimeDetails = $('runtime-details')
+  const deadline = (work, ms = 12000) => {
+    let timer
+    return Promise.race([Promise.resolve(work), new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('magpie bridge timed out')), ms)
+    })]).finally(() => clearTimeout(timer))
+  }
   const save = $('save')
   const status = message => { $('status').textContent = message }
   const render = options => {
     native.checked = options.nativeEnabled !== false
     windows.checked = options.windowsEnv !== false
+    google.checked = options.showGoogleModels !== false
     shell.value = ['off', 'app', 'all'].includes(options.shell) ? options.shell : 'off'
-    const port = Number(options.statusPort)
-    const statusPort = Number.isInteger(port) && port > 1024 && port < 65536 ? port : 47391
-    const runtime = $('runtime')
-    const target = new URL(bridge.service || `http://127.0.0.1:${statusPort}/`)
-    if (lang === 'zh') target.searchParams.set('lang', 'zh')
-    runtime.href = target.href
-    runtime.hidden = false
+  }
+
+  const runtimeCopy = {
+    en: {
+      loading: 'Loading runtime status…',
+      missing: 'Runtime snapshot not available yet. Make sure the plugin is enabled in magpie, then click Refresh.',
+      stale: seconds => `Snapshot is ${seconds}s old; the plugin may not be running in the background.`,
+      updated: seconds => `Updated ${seconds}s ago.`,
+      fields: {
+        integration: 'Integration', version: 'Version', models: 'Models',
+        transport: 'Google transport', windows: 'Windows env', latest: 'Latest Google request', failure: 'Latest Google failure',
+      },
+      integration: { active: 'Active', waiting: 'Waiting for daemon', unauthorized: 'Waiting for magpie authorization', off: 'Disabled' },
+      transport: { go: 'Go forwarder', 'bun-fallback': 'Bun fallback', 'go-crashed': 'Go forwarder crashed', starting: 'Starting', restarting: 'Restarting' },
+      outcome: { completed: 'Completed', 'before-headers': 'Failed before response headers', 'transport-error': 'Transport error', 'upstream-interrupted': 'Upstream interrupted', 'client-disconnected': 'Client disconnected' },
+      attached: ['Attached', 'Not attached'],
+      sample: { conn: 'connect', firstByte: 'first byte', headers: 'headers', elapsed: 'elapsed', reused: 'reused' },
+    },
+    zh: {
+      loading: '正在读取运行状态…',
+      missing: '暂无运行状态快照。请确认插件已在 magpie 中启用，稍后点击刷新。',
+      stale: seconds => `状态快照已停留在 ${seconds} 秒前，插件可能未在后台运行。`,
+      updated: seconds => `最近更新：${seconds} 秒前。`,
+      fields: {
+        integration: '接入状态', version: '版本', models: '已注入模型数',
+        transport: 'Google 转发通道', windows: 'Windows 环境变量', latest: '最近 Google 请求', failure: '最近 Google 失败',
+      },
+      integration: { active: '运行中', waiting: '等待守护进程', unauthorized: '等待 magpie 授权', off: '已关闭' },
+      transport: { go: 'Go 转发器', 'bun-fallback': 'Bun 回退模式', 'go-crashed': 'Go 转发器异常退出', starting: '正在启动', restarting: '正在重启' },
+      outcome: { completed: '成功', 'before-headers': '响应头前失败', 'transport-error': '传输错误', 'upstream-interrupted': '上游流中断', 'client-disconnected': '客户端断开' },
+      attached: ['已注入', '未注入'],
+      sample: { conn: '连接', firstByte: '首字节', headers: '响应头', elapsed: '耗时', reused: '复用连接' },
+    },
+  }
+
+  function formatSample(sample, copy) {
+    const parts = [copy.outcome[sample.outcome] || sample.outcome]
+    if (Number.isInteger(sample.status)) parts.push(`HTTP ${sample.status}`)
+    if (Number.isFinite(sample.connectionMs)) parts.push(`${copy.sample.conn} ${sample.connectionMs}ms`)
+    if (Number.isFinite(sample.firstByteMs)) parts.push(`${copy.sample.firstByte} ${sample.firstByteMs}ms`)
+    else if (Number.isFinite(sample.headersMs)) parts.push(`${copy.sample.headers} ${sample.headersMs}ms`)
+    if (Number.isFinite(sample.elapsedMs)) parts.push(`${copy.sample.elapsed} ${sample.elapsedMs}ms`)
+    if (sample.reused === true) parts.push(copy.sample.reused)
+    return parts.join(' · ')
+  }
+
+  function renderRuntime(snapshot) {
+    const copy = runtimeCopy[lang]
+    runtimeDetails.textContent = ''
+    if (!snapshot || typeof snapshot !== 'object' || !Number.isFinite(snapshot.at)) {
+      runtimeDetails.hidden = true
+      runtimeNote.textContent = copy.missing
+      return
+    }
+    const seconds = Math.max(0, Math.round((Date.now() - snapshot.at) / 1000))
+    runtimeNote.textContent = seconds > 90 ? copy.stale(seconds) : copy.updated(seconds)
+    const rows = []
+    if (snapshot.integration) rows.push([copy.fields.integration, copy.integration[snapshot.integration] || snapshot.integration])
+    if (snapshot.version) rows.push([copy.fields.version, snapshot.version])
+    if (Number.isInteger(snapshot.models)) rows.push([copy.fields.models, String(snapshot.models)])
+    if (snapshot.transport) rows.push([copy.fields.transport, copy.transport[snapshot.transport] || snapshot.transport])
+    if (typeof snapshot.windowsAttached === 'boolean') rows.push([copy.fields.windows, copy.attached[snapshot.windowsAttached ? 0 : 1]])
+    if (snapshot.latest) rows.push([copy.fields.latest, formatSample(snapshot.latest, copy)])
+    if (snapshot.failure) rows.push([copy.fields.failure, formatSample(snapshot.failure, copy)])
+    for (const [label, value] of rows) {
+      const dt = document.createElement('dt')
+      dt.textContent = label
+      const dd = document.createElement('dd')
+      dd.textContent = value
+      runtimeDetails.appendChild(dt)
+      runtimeDetails.appendChild(dd)
+    }
+    runtimeDetails.hidden = rows.length === 0
+  }
+
+  async function refreshRuntime() {
+    if (!runtimeRefresh || !document.head || !document.createElement) return
+    runtimeRefresh.disabled = true
+    runtimeNote.textContent = runtimeCopy[lang].loading
+    globalThis.agyRuntimeStatus = undefined
+    const tag = document.createElement('script')
+    try {
+      await deadline(new Promise((resolve, reject) => {
+        tag.onload = resolve
+        tag.onerror = () => reject(new Error('runtime status unavailable'))
+        tag.src = `runtime.local.js?t=${Date.now()}`
+        document.head.appendChild(tag)
+      }), 5000)
+      renderRuntime(globalThis.agyRuntimeStatus)
+    } catch {
+      renderRuntime(undefined)
+    } finally {
+      tag.remove?.()
+      runtimeRefresh.disabled = false
+    }
   }
 
   async function load() {
@@ -39,29 +140,35 @@
       return
     }
     try {
-      const theme = await bridge.ready
+      retry.hidden = true
+      status(lang === 'zh' ? '正在读取设置…' : 'Loading settings…')
+      const theme = await deadline(bridge.ready)
       if (theme?.lang?.startsWith('zh')) {
         lang = 'zh'
         for (const [id, text] of Object.entries(simplified)) $(id).textContent = text
       }
-      saved = (await bridge.options.get()) || {}
+      saved = (await deadline(bridge.options.get())) || {}
       render(saved)
       $('controls').disabled = false
       save.disabled = false
+      status('')
     } catch {
       status(messages[lang][1])
+      retry.textContent = lang === 'zh' ? '重试读取' : 'Retry loading'
+      retry.hidden = false
     }
   }
 
-  $('settings').addEventListener('submit', async event => {
-    event.preventDefault()
+  retry.addEventListener('click', load)
+  $('settings').addEventListener('submit', event => event.preventDefault())
+  save.addEventListener('click', async () => {
     if (!saved || save.disabled) return
     save.disabled = $('controls').disabled = true
     status(messages[lang][2])
     try {
-      const current = (await bridge.options.get()) || {}
-      const next = { ...current, nativeEnabled: native.checked, windowsEnv: windows.checked, shell: shell.value }
-      saved = (await bridge.options.set(next)) || next
+      const current = (await deadline(bridge.options.get())) || {}
+      const next = { ...current, nativeEnabled: native.checked, showGoogleModels: google.checked, windowsEnv: windows.checked, shell: shell.value }
+      saved = (await deadline(bridge.options.set(next))) || next
       render(saved)
       status(messages[lang][3])
     } catch {
@@ -70,5 +177,6 @@
       save.disabled = $('controls').disabled = false
     }
   })
-  void load()
+  runtimeRefresh.addEventListener('click', refreshRuntime)
+  void load().then(refreshRuntime)
 })()

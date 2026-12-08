@@ -37,7 +37,14 @@ button:disabled, fieldset:disabled :is(select, input) { opacity: .6; cursor: def
 footer { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-block-start: 16px; }
 #status { color: var(--subtle); font-size: 13px; overflow-wrap: anywhere; }
 .runtime { margin-block-start: 22px; }
-.runtime a { color: var(--accent); text-underline-offset: 3px; }
+.runtime-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.runtime h2 { font-size: 17px; margin: 0; }
+.runtime p { margin-block: 8px; color: var(--subtle); font-size: 13px; }
+.runtime dl:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.runtime dl { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.runtime dt, .runtime dd { margin: 0; padding: 8px 12px; border-block-end: 1px solid var(--border); overflow-wrap: anywhere; }
+.runtime dt:nth-last-child(2), .runtime dd:last-child { border-block-end: 0; }
+.runtime dd { font-weight: 600; }
 @media (max-width: 460px) {
   .row:last-child { grid-template-columns: 1fr; }
   .row:last-child select { justify-self: start; }

@@ -53,7 +53,7 @@ Get-Content -Wait "$HOME\.config\magpie\agy-native\daemon.log"
 
 在 magpie 左侧 **插件 → Antigravity 控制台** 可设置原生接入、Windows App / IDE 自动接入和 macOS / Linux 的 `agy` 终端接入。Agents 页面中的插件行仍用于授权模型。保存后请重新打开 Antigravity 或终端，让新进程读取最新配置。
 
-控制台的「查看运行状态」显示守护进程版本、原生接入和 Windows 环境变量状态、Go / Bun 转发方式，以及最近一次 Google 请求的耗时与最近一次网络故障。状态页默认监听 `127.0.0.1:47391`，端口冲突时可通过插件选项 `statusPort` 调整。诊断只保存在运行中的守护进程，重启后清空。
+控制台下方的「运行状态」显示守护进程版本、原生接入、Windows 用户环境、Go / Bun 转发方式及 Google 请求诊断。点「刷新」读取最近一次巡检结果（通常每 30 秒更新）。无需额外端口或跳转。
 
 ## 功能
 
@@ -72,6 +72,7 @@ Get-Content -Wait "$HOME\.config\magpie\agy-native\daemon.log"
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
 | `port` | `47390` | 本地端点的端口，只监听 127.0.0.1。 |
+| `showGoogleModels` | `true` | 是否显示 Google 原生模型。关闭后，接入成功且有 magpie 模型时只显示 magpie 模型；不会改变已有会话的请求路由。 |
 | `nativeEnabled` | `true` | 原生接入总开关。关闭后移除自动接入配置，并暂停向原生模型列表追加 magpie 模型。 |
 | `shell` | `off` | `off`（默认）：不改任何 shell 配置，终端里的 `agy` 照常直连 Google；`all`：所有交互式 shell 都导出 `CLOUD_CODE_URL`，终端里的 `agy` 也会追加模型；`app`：只对 Antigravity App 生效。**注意：Windows 上已关闭 shell 注入（仅支持桌面 App / IDE），该项仅在 macOS / Linux 生效。** |
 | `windowsEnv` | `true` | Windows 专用：`true`（默认）时，打开插件行且本地端点就绪后，通过进程内 Win32 FFI 自动把 `CLOUD_CODE_URL` 写入用户易失环境变量（`HKCU\Volatile Environment`）并优先广播给 Explorer（~13ms），直接点原图标重启 Antigravity 桌面 App 即可生效；关闭行、端口被占用或注销/重启后自动清除。设为 `false` 可关闭，改用桌面启动器 `launch-windows.mjs`。 |

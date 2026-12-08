@@ -119,6 +119,17 @@ test("injectCatalogue adds magpie entries after Google's and leaves Google's as 
 // at maxTokens − max(maxOutputTokens, 40000). A model whose output equals its window
 // (grok-4.7, 500K/500K) declares half of it, leaving the other half to the conversation.
 // A fixed 64K cap was proposed for this repo and declined (2026-11-30).
+test('magpie-only mode removes native entries, families and sort references without leaving an empty picker', () => {
+  const native = googleCatalogue()
+  const { catalogue, added } = injectCatalogue(native, groupsFor(MODELS), pool(), { showGoogleModels: false })
+  assert.deepEqual(Object.keys(catalogue.models), added)
+  assert.ok(Object.keys(catalogue.groupedModels).every(id => id.startsWith('magpie-')))
+  assert.equal(catalogue.defaultAgentModelId, added[0])
+  const sorted = catalogue.agentModelSorts.flatMap(sort => sort.groups.flatMap(group => group.modelIds))
+  assert.deepEqual(sorted, added)
+  assert.deepEqual(injectCatalogue(native, [], pool(), { showGoogleModels: false }).catalogue, native)
+})
+
 test('an entry declares the model’s own output, at most half its window', () => {
   const families = groupsFor([
     { id: 'acme/grok-4.7', name: 'Grok 4.7', context: 500000, output: 500000, efforts: [] },

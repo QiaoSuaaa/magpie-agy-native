@@ -5,3 +5,5 @@ node_modules/
 *.tgz
 .claude/settings.local.json
 /agy-extra-models/
+/ui/runtime.local.js
+/ui/runtime.local.js.*.tmp

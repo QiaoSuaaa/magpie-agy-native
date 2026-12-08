@@ -10,6 +10,7 @@ const read = file => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'ut
 const READMES = ['README.md', 'README.en.md']
 const DEFAULTS = {
   nativeEnabled: String(optionsOf({}).nativeEnabled),
+  showGoogleModels: String(optionsOf({}).showGoogleModels),
   port: String(DEFAULT_PORT),
   shell: optionsOf({}).shell,
   windowsEnv: String(optionsOf({}).windowsEnv),

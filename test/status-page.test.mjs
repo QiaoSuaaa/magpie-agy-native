@@ -1,17 +1,20 @@
 import { once } from 'node:events'
+import fs from 'node:fs'
+import path from 'node:path'
 import http from 'node:http'
+import vm from 'node:vm'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { request } from './request.mjs'
-import { startStatusPage } from '../lib/status-page.mjs'
+import { tempDir } from './tempdir.mjs'
+import { writeRuntimeStatus } from '../lib/status-page.mjs'
 import { HEALTH_PATH, NAME } from '../lib/paths.mjs'
 
-test('status page shows local health and only renders diagnostic fields', async t => {
+test('runtime snapshot contains only allowlisted status and does not keep the daemon alive', async t => {
   let probe
   const endpoint = http.createServer((req, res) => {
     probe = req
     res.end(JSON.stringify({
-      name: NAME, version: '<unexpected>', connected: true, models: 3, googleTransport: 'go',
+      name: NAME, version: '0.1.17', connected: true, models: 3, googleTransport: 'go',
       optionsKey: 'must-not-appear',
       googleDiagnostics: { outcome: 'completed', at: Date.now(), connectionMs: 0, headersMs: 42, reused: true },
       googleFailure: { outcome: 'upstream-interrupted', at: Date.now(), message: 'must-not-appear' },
@@ -19,23 +22,16 @@ test('status page shows local health and only renders diagnostic fields', async 
   }).listen(0, '127.0.0.1')
   t.after(() => endpoint.close())
   await once(endpoint, 'listening')
-  const page = startStatusPage({ port: 0, options: { port: endpoint.address().port, nativeEnabled: false }, platform: 'linux', log: () => {} })
-  t.after(() => page.close())
-  await once(page, 'listening')
-  const url = `http://127.0.0.1:${page.address().port}`
-  const response = await request(`${url}/?lang=zh`)
-  assert.equal(response.status, 200)
-  assert.equal(response.headers['cache-control'], 'no-store')
-  const html = await response.text()
-  assert.match(html, /控制台已关闭/)
-  assert.match(html, /<dd>Go<\/dd>/)
-  assert.match(html, /&lt;unexpected&gt;/)
-  assert.match(html, /0 ms/)
-  assert.match(html, /42 ms/)
-  assert.match(html, /上游响应中断/)
-  assert.doesNotMatch(html, /must-not-appear/)
+  const file = path.join(tempDir('agy-native-status-'), 'runtime.js')
+  await writeRuntimeStatus({ file, options: { port: endpoint.address().port, nativeEnabled: true }, on: true, platform: 'win32', windowsAttached: false })
+  const script = fs.readFileSync(file, 'utf8')
+  assert.doesNotMatch(script, /must-not-appear/)
+  const context = {}
+  vm.runInNewContext(script, context)
+  assert.equal(context.agyRuntimeStatus.integration, 'active')
+  assert.equal(context.agyRuntimeStatus.windowsAttached, false)
+  assert.equal(context.agyRuntimeStatus.latest.connectionMs, 0)
+  assert.equal(context.agyRuntimeStatus.failure.outcome, 'upstream-interrupted')
   assert.equal(probe.url, HEALTH_PATH)
   assert.equal(probe.headers['x-agy-native-supervisor'], undefined)
-  assert.equal((await request(`${url}/`, { headers: { Host: 'unknown.invalid' } })).status, 403)
-  assert.equal((await request(`${url}/`, { method: 'POST' })).status, 404)
 })

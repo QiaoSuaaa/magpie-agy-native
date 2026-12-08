@@ -3,6 +3,7 @@
 // shell profile block on macOS and Linux, the user's environment on Windows), in step
 // with the agent row agent.js adds. Only the plugin function is exported here, as
 // magpie calls every function an entry exports.
+import { fileURLToPath } from 'node:url'
 import { startSupervisor } from './lib/supervisor.mjs'
 
 export const AgyNativePlugin = async (input, options) => {
@@ -12,7 +13,7 @@ export const AgyNativePlugin = async (input, options) => {
     } catch {}
   }
   try {
-    startSupervisor({ options: options || {}, log })
+    startSupervisor({ options: options || {}, log, statusFile: fileURLToPath(new URL('./ui/runtime.local.js', import.meta.url)) })
   } catch (error) {
     log('error', `could not start: ${error?.message || error}`)
   }
