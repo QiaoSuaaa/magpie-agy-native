@@ -159,20 +159,45 @@
     }
   }
 
+  const saveTimeoutMs = 45000
+  const matches = (actual, expected) => Boolean(actual) &&
+    (actual.nativeEnabled !== false) === expected.nativeEnabled &&
+    (actual.showGoogleModels !== false) === expected.showGoogleModels &&
+    (actual.windowsEnv !== false) === expected.windowsEnv &&
+    (['off', 'app', 'all'].includes(actual.shell) ? actual.shell : 'off') === expected.shell
+
   retry.addEventListener('click', load)
   $('settings').addEventListener('submit', event => event.preventDefault())
   save.addEventListener('click', async () => {
     if (!saved || save.disabled) return
     save.disabled = $('controls').disabled = true
     status(messages[lang][2])
+    let current
+    let next
     try {
-      const current = (await deadline(bridge.options.get())) || {}
-      const next = { ...current, nativeEnabled: native.checked, showGoogleModels: google.checked, windowsEnv: windows.checked, shell: shell.value }
-      saved = (await deadline(bridge.options.set(next))) || next
+      current = (await deadline(bridge.options.get())) || {}
+      next = { ...current, nativeEnabled: native.checked, showGoogleModels: google.checked, windowsEnv: windows.checked, shell: shell.value }
+      saved = (await deadline(bridge.options.set(next), saveTimeoutMs)) || next
       render(saved)
       status(messages[lang][3])
-    } catch {
-      status(messages[lang][4])
+      void refreshRuntime()
+    } catch (error) {
+      // magpie reloads the plugin when options change, so options.set can outlast
+      // a short timeout even after plugins.json is already written.
+      try {
+        if (next && !matches(current, next)) {
+          const latest = await deadline(bridge.options.get(), 5000)
+          if (matches(latest, next)) {
+            saved = latest
+            render(saved)
+            status(messages[lang][3])
+            void refreshRuntime()
+            return
+          }
+        }
+      } catch {}
+      const detail = error?.message ? ` (${error.message})` : ''
+      status(`${messages[lang][4]}${detail}`)
     } finally {
       save.disabled = $('controls').disabled = false
     }

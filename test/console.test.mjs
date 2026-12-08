@@ -83,3 +83,20 @@ test('a stalled save reports failure and re-enables the controls', async () => {
   assert.equal(elements.controls.disabled, false)
   assert.equal(elements.save.disabled, false)
 })
+
+test('a save that times out during plugin reload still reports saved when options.get confirms the write', async () => {
+  let persisted = { showGoogleModels: true }
+  const elements = open({
+    ready: Promise.resolve({ lang: 'zh' }),
+    options: {
+      get: async () => persisted,
+      set: next => { persisted = next; return new Promise(() => {}) },
+    },
+  })
+  await flush()
+  elements.google.checked = false
+  await elements.save.events.click()
+  assert.match(elements.status.textContent, /已保存/)
+  assert.equal(elements.controls.disabled, false)
+  assert.equal(elements.save.disabled, false)
+})
