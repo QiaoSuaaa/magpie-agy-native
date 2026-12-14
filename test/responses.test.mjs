@@ -14,7 +14,7 @@ import { tempDir } from './tempdir.mjs'
 
 test('groupsFor adds GPT Fast thinking-level variants inside the GPT family when gptFastModels is enabled', () => {
   const models = [
-    { id: 'codex/gpt-6.2-sol', name: 'GPT-6.2 Sol · ChatGPT', efforts: ['medium', 'high'] },
+    { id: 'codex/gpt-6.2-sol', name: 'GPT-6.2 Sol · ChatGPT', efforts: ['medium', 'high'], context: 272000, output: 64000, images: true },
     { id: 'codex/gpt-5-plain', name: 'GPT-5 Plain · ChatGPT', efforts: [] },
     { id: 'agy-cli/gemini-4-neon', name: 'Gemini 4 Neon · Antigravity', efforts: ['medium', 'high'] },
     { id: 'custom/gpt-no-priority', name: 'GPT Local · Custom', efforts: ['high'], service_tiers: [{ id: 'flex' }] },
@@ -53,6 +53,13 @@ test('groupsFor adds GPT Fast thinking-level variants inside the GPT family when
   const dir = tempDir('agy-native-fast-cat-')
   const pool = new PlaceholderPool(path.join(dir, 'placeholders.json'))
   const { catalogue } = injectCatalogue({ models: {}, groupedModels: {}, agentModelSorts: [] }, withFast, pool)
+  for (const suffix of ['high', 'high-fast']) {
+    const model = catalogue.models[`magpie-codex-gpt-6.2-sol-${suffix}`]
+    assert.equal(model.maxTokens, 272000)
+    assert.equal(model.maxOutputTokens, 64000)
+    assert.equal(model.supportsImages, true)
+    assert.equal(model.apiProvider, 'API_PROVIDER_OPENAI_RESPONSES_VERTEX')
+  }
   assert.deepEqual(catalogue.groupedModels['magpie-codex-gpt-6.2-sol'], {
     displayName: 'GPT-6.2 Sol · ChatGPT',
     supportedThinkingLevels: [
@@ -116,6 +123,97 @@ test('responsesRequest translates Gemini contents, tools, schemas, effort, and s
   assert.equal(req.input[2].call_id, req.input[1].call_id)
 })
 
+test('responsesRequest sets prompt_cache_key, handles non-image inlineData and tool images', () => {
+  const req = responsesRequest({
+    sessionId: '1581920093145752352',
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          { text: 'Read this PDF' },
+          { inlineData: { mimeType: 'application/pdf', data: 'JVBERi0=' } },
+        ],
+      },
+      { role: 'model', parts: [{ functionCall: { id: 'call_shot', name: 'screenshot', args: {} } }] },
+      {
+        role: 'user',
+        parts: [{
+          functionResponse: {
+            id: 'call_shot',
+            name: 'screenshot',
+            response: { ok: true },
+            parts: [{ inlineData: { mimeType: 'image/png', data: 'iVBORw==' } }],
+          },
+        }],
+      },
+    ],
+  }, { model: 'codex/gpt-6.2-sol', serviceTier: 'priority', stream: true })
+
+  assert.equal(req.prompt_cache_key, 'agy-1581920093145752352')
+  assert.deepEqual(req.input[0].content[1], {
+    type: 'input_file',
+    filename: 'attachment.pdf',
+    file_data: 'data:application/pdf;base64,JVBERi0=',
+  })
+  assert.equal(req.input[2].type, 'function_call_output')
+  assert.equal(req.input[2].call_id, 'call_shot')
+  assert.deepEqual(req.input[2].output, [
+    { type: 'input_text', text: '{"ok":true}' },
+    { type: 'input_image', image_url: 'data:image/png;base64,iVBORw==' },
+  ])
+})
+
+test('Fast matches repeated tools with mixed IDs and keeps file types on their results', () => {
+  const call = id => ({ role: 'model', parts: [{ functionCall: { id, name: 'read' } }] })
+  const result = (id, mimeType) => ({ role: 'model', parts: [{ functionResponse: {
+    id, name: 'read', response: { ok: true }, parts: [{ inlineData: { mimeType, data: 'QQ==' } }],
+  } }] })
+  const req = responsesRequest({ sessionId: ' ', contents: [
+    call('call_1'), result('call_1', 'text/plain; charset=utf-8'),
+    call('second'), result(undefined, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
+    call(undefined), result(undefined, 'application/pdf'),
+  ] })
+  assert.equal(req.prompt_cache_key, undefined)
+  const results = req.input.filter(i => i.type === 'function_call_output')
+  assert.deepEqual(results.map(i => i.call_id), req.input.filter(i => i.type === 'function_call').map(i => i.call_id))
+  assert.equal(new Set(results.map(i => i.call_id)).size, 3)
+  assert.deepEqual(results.map(i => i.output[1].filename), ['attachment.txt', 'attachment.docx', 'attachment.pdf'])
+})
+
+test('Fast never turns a truncated or filtered tool call into an executable call', () => {
+  for (const [reason, finish] of [['max_output_tokens', 'MAX_TOKENS'], ['content_filter', 'SAFETY']]) {
+    const item = { type: 'function_call', name: 'read', id: 'f', call_id: 'c', arguments: '{"path":', status: 'incomplete' }
+    const response = { status: 'incomplete', incomplete_details: { reason }, output: [item], usage: { total_tokens: 456 } }
+    const json = responsesToGemini(response)
+    assert.equal(json.candidates[0].finishReason, finish)
+    assert.deepEqual(json.candidates[0].content.parts, [])
+    const converter = new ResponsesStreamConverter()
+    const chunks = [
+      { type: 'response.output_item.added', item: { ...item, arguments: '', status: 'in_progress' } },
+      { type: 'response.function_call_arguments.delta', item_id: 'f', delta: item.arguments },
+      { type: 'response.output_item.done', item },
+      { type: 'response.incomplete', response: { ...response, status: undefined } },
+    ].flatMap(event => converter.push(JSON.stringify(event)))
+    assert.deepEqual(chunks, [json])
+    assert.equal(chunks[0].usageMetadata.totalTokenCount, 456)
+  }
+})
+
+test('Fast accepts a complete no-argument call once and rejects broken arguments', () => {
+  const item = { type: 'function_call', name: 'ping', id: 'f', call_id: 'c', arguments: '{}' }
+  const bad = { ...item, id: 'g', call_id: 'd', arguments: '{' }
+  const response = { status: 'completed', output: [item, bad] }
+  const expected = [{ functionCall: { id: 'c', name: 'ping', args: {} } }]
+  assert.deepEqual(responsesToGemini(response).candidates[0].content.parts, expected)
+  const converter = new ResponsesStreamConverter()
+  const chunks = [
+    { type: 'response.output_item.added', item },
+    { type: 'response.output_item.done', item },
+    { type: 'response.completed', response },
+  ].flatMap(event => converter.push(JSON.stringify(event)))
+  assert.deepEqual(chunks.flatMap(c => c.candidates[0].content.parts), expected)
+})
+
 test('responsesToGemini and ResponsesStreamConverter convert text, reasoning, function calls, and usage', () => {
   const nonStream = responsesToGemini({
     output: [
@@ -149,6 +247,26 @@ test('responsesToGemini and ResponsesStreamConverter convert text, reasoning, fu
   assert.deepEqual(out[2].candidates[0].content.parts, [{ functionCall: { id: 'call_9', name: 'ls', args: { dir: '.' } } }])
   assert.equal(out[3].candidates[0].finishReason, 'STOP')
   assert.equal(out[3].usageMetadata.totalTokenCount, 15)
+
+  const truncated = responsesToGemini({
+    status: 'incomplete',
+    incomplete_details: { reason: 'max_output_tokens' },
+    output: [{ type: 'message', content: [{ type: 'output_text', text: 'cut' }] }],
+  })
+  assert.equal(truncated.candidates[0].finishReason, 'MAX_TOKENS')
+
+  const incConv = new ResponsesStreamConverter()
+  const incOut = incConv.push(JSON.stringify({
+    type: 'response.incomplete',
+    response: {
+      status: 'incomplete',
+      incomplete_details: { reason: 'max_output_tokens' },
+      usage: { input_tokens: 20, output_tokens: 4096, total_tokens: 4116 },
+    },
+  }))
+  assert.equal(incOut.length, 1)
+  assert.equal(incOut[0].candidates[0].finishReason, 'MAX_TOKENS')
+  assert.equal(incOut[0].usageMetadata.candidatesTokenCount, 4096)
 })
 
 test('proxy routes Fast GPT variants to /v1/responses with service_tier=priority and streams Gemini SSE back', async t => {
@@ -157,7 +275,17 @@ test('proxy routes Fast GPT variants to /v1/responses with service_tier=priority
     const chunks = []
     for await (const c of req) chunks.push(c)
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
-    seen.push({ url: req.url, body })
+    seen.push({ url: req.url, session: req.headers['x-magpie-session'], body })
+    if (req.url === RESPONSES_PATH && !body.stream) {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({
+        status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' },
+        output: [{ type: 'message', content: [{ type: 'output_text', text: 'partial' }] }],
+        usage: { input_tokens: 100, input_tokens_details: { cached_tokens: 80 },
+          output_tokens: 20, output_tokens_details: { reasoning_tokens: 5 }, total_tokens: 120 },
+      }))
+      return
+    }
     if (req.url === RESPONSES_PATH) {
       res.writeHead(200, { 'content-type': 'text/event-stream' })
       res.write(`event: response.output_text.delta\ndata: ${JSON.stringify({ type: 'response.output_text.delta', delta: 'fast-ok' })}\n\n`)
@@ -189,7 +317,7 @@ test('proxy routes Fast GPT variants to /v1/responses with service_tier=priority
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       model: 'magpie-codex-gpt-6.2-sol-high-fast',
-      request: { contents: [{ role: 'user', parts: [{ text: 'hello' }] }] },
+      request: { sessionId: 'test-conversation', contents: [{ role: 'user', parts: [{ text: 'hello' }] }] },
     }),
   })
   assert.equal(fastRes.status, 200)
@@ -205,10 +333,37 @@ test('proxy routes Fast GPT variants to /v1/responses with service_tier=priority
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       model: 'magpie-codex-gpt-6.2-sol-high',
-      request: { contents: [{ role: 'user', parts: [{ text: 'hello' }] }] },
+      request: { sessionId: 'test-conversation', contents: [{ role: 'user', parts: [{ text: 'hello' }] }] },
     }),
   })
   assert.equal(normalRes.status, 200)
   assert.match(await normalRes.text(), /normal-ok/)
   assert.match(seen[1].url, /^\/v1beta\/models\//)
+  assert.equal(seen[0].session, 'agy-test-conversation')
+  assert.equal(seen[0].body.prompt_cache_key, seen[0].session)
+  assert.equal(seen[1].session, seen[0].session)
+  assert.equal(seen[1].body.prompt_cache_key, undefined)
+  assert.equal(seen[1].body.service_tier, undefined)
+
+  const partial = await request(`http://127.0.0.1:${port}/v1internal:generateContent`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model: 'magpie-codex-gpt-6.2-sol-high-fast',
+      request: { sessionId: 'test-conversation', contents: [{ role: 'user', parts: [
+        { inlineData: { mimeType: 'image/png', data: 'iVBORw==' } },
+        { inlineData: { mimeType: 'application/pdf', data: 'JVBERi0=' } },
+      ] }] },
+    }),
+  })
+  assert.equal(partial.status, 200)
+  assert.equal(seen[2].body.prompt_cache_key, seen[0].body.prompt_cache_key)
+  assert.deepEqual(seen[2].body.input[0].content.map(p => p.type), ['input_image', 'input_file'])
+  const { response } = await partial.json()
+  assert.equal(response.candidates[0].finishReason, 'MAX_TOKENS')
+  assert.equal(response.candidates[0].content.parts[0].text, 'partial')
+  assert.equal(response.usageMetadata.totalTokenCount, 120)
+  assert.equal(response.usageMetadata.promptTokenCount, 100)
+  assert.equal(response.usageMetadata.candidatesTokenCount, 15)
+  assert.equal(response.usageMetadata.thoughtsTokenCount, 5)
+  assert.equal(response.usageMetadata.cachedContentTokenCount, 80)
 })

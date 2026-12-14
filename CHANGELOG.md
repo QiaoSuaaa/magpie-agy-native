@@ -4,6 +4,14 @@
 
 ---
 
+## `0.1.21`
+
+- GPT Fast（`/v1/responses`）使用 `agy-<sessionId>` 作为 `prompt_cache_key`，供上游复用同一会话的缓存。实际命中取决于请求前缀和上游缓存策略。
+- 图片以 `input_image` 传递，PDF、TXT、Word 等附件以 `input_file` 传递。工具结果（`functionResponse.parts`）也可携带图片和文件，具体支持的格式取决于上游。
+- 流式和非流式回复触及输出上限时返回 `MAX_TOKENS`，触发内容过滤时返回 `SAFETY`。回复未完成或工具参数无效时，不向客户端下发相应的工具调用。
+- 修复连续调用同名工具时，部分结果缺少 ID 可能导致附件关联到先前调用的问题。
+- 将 Responses 输出中的推理 token 单独计入 `thoughtsTokenCount`，避免与回答 token 重复统计，保留上游报告的总用量。
+
 ## `0.1.20`
 
 - 将 GPT `(Fast)` 档位从主模型列表的独立行移入各 GPT 模型右侧的「思考深度」子菜单（如 `Medium (Fast)`、`High (Fast)` 等），主列表不再翻倍；默认选中的思考档位仍保持普通档位，避免误点触发 Fast。
