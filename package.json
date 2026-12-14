@@ -1,6 +1,6 @@
 {
   "name": "magpie-agy-native",
-  "version": "0.1.18",
+  "version": "0.1.19",
   "description": "magpie plugin: magpie's models in Antigravity's own model list (desktop app and agy CLI), beside Google's, with Google's sign-in kept",
   "type": "module",
   "main": "./index.mjs",
@@ -48,6 +48,7 @@
     "options": {
       "nativeEnabled": true,
       "showGoogleModels": true,
+      "gptFastModels": true,
       "port": 47390,
       "shell": "off",
       "windowsEnv": true,

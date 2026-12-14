@@ -11,6 +11,7 @@ const READMES = ['README.md', 'README.en.md']
 const DEFAULTS = {
   nativeEnabled: String(optionsOf({}).nativeEnabled),
   showGoogleModels: String(optionsOf({}).showGoogleModels),
+  gptFastModels: String(optionsOf({}).gptFastModels),
   port: String(DEFAULT_PORT),
   shell: optionsOf({}).shell,
   windowsEnv: String(optionsOf({}).windowsEnv),

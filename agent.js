@@ -31,13 +31,18 @@ export function connect({ gateway, models }) {
     enabled: true,
     gatewayUrl: gateway.url,
     gatewayKey: gateway.key,
-    models: (models || []).map((m) => ({
-      id: m.id,
-      name: m.name,
-      context: m.context,
-      output: m.output,
-      images: m.images,
-      efforts: m.efforts,
-    })),
+    models: (models || []).map((m) => {
+      const entry = {
+        id: m.id,
+        name: m.name,
+        context: m.context,
+        output: m.output,
+        images: m.images,
+        efforts: m.efforts,
+      }
+      if (Array.isArray(m.serviceTiers) && m.serviceTiers.length) entry.serviceTiers = m.serviceTiers
+      else if (Array.isArray(m.service_tiers) && m.service_tiers.length) entry.serviceTiers = m.service_tiers
+      return entry
+    }),
   }
 }

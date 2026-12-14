@@ -7,6 +7,7 @@
     'native-label': '原生接入', 'native-help': '模型授权由 Agents 页面中的 Antigravity Win Native 开关管理。',
     'windows-label': 'Windows App / IDE 自动接入', 'windows-help': '同步 Windows 用户环境变量，之后启动的其他进程也可能继承。',
     'google-label': '显示 Google 原生模型', 'google-help': '关闭后，有可用的 magpie 模型时只显示 magpie 模型，不改变已有会话的请求路由。',
+    'gpt-fast-label': '拆出 GPT Fast 模型', 'gpt-fast-help': '为 GPT 系模型额外拆出 (Fast) 条目，通过 Responses 通道以 priority 加速计费档位调用。',
     'shell-label': '终端 agy 与 shell 接入', 'shell-help': '适用于 macOS 和 Linux。Windows 不修改 shell 配置。',
     'shell-off': '关闭', 'shell-app': '仅 App', 'shell-all': 'App 和终端 agy', save: '保存设置', 'runtime-title': '运行状态', 'runtime-refresh': '刷新',
   }
@@ -20,6 +21,7 @@
   const windows = $('windows')
   const shell = $('shell')
   const google = $('google')
+  const gptFast = $('gpt-fast')
   const retry = $('retry')
   const runtimeRefresh = $('runtime-refresh')
   const runtimeNote = $('runtime-note')
@@ -36,6 +38,7 @@
     native.checked = options.nativeEnabled !== false
     windows.checked = options.windowsEnv !== false
     google.checked = options.showGoogleModels !== false
+    gptFast.checked = options.gptFastModels !== false
     shell.value = ['off', 'app', 'all'].includes(options.shell) ? options.shell : 'off'
   }
 
@@ -182,6 +185,7 @@
   const matches = (actual, expected) => Boolean(actual) &&
     (actual.nativeEnabled !== false) === expected.nativeEnabled &&
     (actual.showGoogleModels !== false) === expected.showGoogleModels &&
+    (actual.gptFastModels !== false) === expected.gptFastModels &&
     (actual.windowsEnv !== false) === expected.windowsEnv &&
     (['off', 'app', 'all'].includes(actual.shell) ? actual.shell : 'off') === expected.shell
 
@@ -195,7 +199,7 @@
     let next
     try {
       current = (await deadline(bridge.options.get())) || {}
-      next = { ...current, nativeEnabled: native.checked, showGoogleModels: google.checked, windowsEnv: windows.checked, shell: shell.value }
+      next = { ...current, nativeEnabled: native.checked, showGoogleModels: google.checked, gptFastModels: gptFast.checked, windowsEnv: windows.checked, shell: shell.value }
       saved = (await deadline(bridge.options.set(next), saveTimeoutMs)) || next
       render(saved)
       status(messages[lang][3])
