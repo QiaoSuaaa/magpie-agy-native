@@ -73,11 +73,11 @@ Get-Content -Wait "$HOME\.config\magpie\agy-native\daemon.log"
 | --- | --- | --- |
 | `port` | `47390` | 本地端点的端口，只监听 127.0.0.1。 |
 | `showGoogleModels` | `true` | 是否显示 Google 原生模型。关闭后，接入成功且有 magpie 模型时只显示 magpie 模型；不会改变已有会话的请求路由。 |
-| `gptFastModels` | `true` | 在 GPT 系模型的右侧思考强度子菜单中加入 `(Fast)` 档位，通过 magpie 的 `/v1/responses` 接口以 `service_tier: "priority"` 调用。 |
+| `gptFastModels` | `true` | 在 GPT 的「思考深度」菜单中加入 `(Fast)` 档位，通过 magpie 的 `/v1/responses` 以 `service_tier: "priority"` 调用。普通和 Fast 使用同一模型，切换时沿用客户端发送的历史。关闭此选项后，旧 Fast 请求按对应普通档位处理。 |
 | `nativeEnabled` | `true` | 原生接入总开关。关闭后移除自动接入配置，并暂停向原生模型列表追加 magpie 模型。 |
 | `shell` | `off` | `off`（默认）：不改任何 shell 配置，终端里的 `agy` 照常直连 Google；`all`：所有交互式 shell 都导出 `CLOUD_CODE_URL`，终端里的 `agy` 也会追加模型；`app`：只对 Antigravity App 生效。**注意：Windows 上已关闭 shell 注入（仅支持桌面 App / IDE），该项仅在 macOS / Linux 生效。** |
 | `windowsEnv` | `true` | Windows 专用：`true`（默认）时，打开插件行且本地端点就绪后，通过进程内 Win32 FFI 自动把 `CLOUD_CODE_URL` 写入用户易失环境变量（`HKCU\Volatile Environment`）并优先广播给 Explorer（~13ms），直接点原图标重启 Antigravity 桌面 App 即可生效；关闭行、端口被占用或注销/重启后自动清除。设为 `false` 可关闭，改用桌面启动器 `launch-windows.mjs`。 |
-| `maxEntries` | `120` | 最多注入多少个条目，每个推理档位算一个。 |
+| `maxEntries` | `120` | 每个普通或 Fast 档位各占一个名额。先按 magpie 的顺序分配完整的普通档位组，再用剩余名额添加 Fast 档位。 |
 | `orchestrator` | `both` | magpie 模型在 Orchestrator 里能担任的角色：`both`（编排和执行）、`executors`（只执行）、`off`（都不行，同时也不再保持开关刷新走 Cloud Code，见下文）。 |
 | `excludeProviders` | `[]` | 注入模型时跳过的服务商前缀；默认为空，按 magpie 的模型列表配置显示（保留 Google 原生模型的同时一并显示）。如需排除本机 `agy-cli` 模型，可设为 `["agy-cli"]`。 |
 | `upstream` | `https://daily-cloudcode-pa.googleapis.com` | Google Cloud Code 的地址。 |

@@ -73,11 +73,11 @@ Set them with `magpie plugin options magpie-agy-native '{…}'`, or with Options
 | --- | --- | --- |
 | `port` | `47390` | Port of the local endpoint, which listens on 127.0.0.1 only. |
 | `showGoogleModels` | `true` | Show Google’s native models. Turn off to list only magpie models when connected and available; existing conversations keep their routing. |
-| `gptFastModels` | `true` | Add `(Fast)` options inside each GPT model’s thinking submenu, routed through magpie’s `/v1/responses` with `service_tier: "priority"`. |
+| `gptFastModels` | `true` | Add `(Fast)` options to the GPT thinking menu via magpie’s `/v1/responses` with `service_tier: "priority"`. Both tiers use the same model and the history sent by the client. When disabled, saved Fast selections use the corresponding standard level. |
 | `nativeEnabled` | `true` | Master switch for native integration. Turning it off removes automatic attachment and pauses the addition of magpie models to the native picker. |
 | `shell` | `off` | `off` (the default): no shell profile is changed, and `agy` in a terminal goes to Google as before; `all`: every interactive shell exports `CLOUD_CODE_URL`, so `agy` in a terminal gets the models too; `app`: the Antigravity app only. **Note: shell injection is disabled on Windows (desktop App / IDE only); this option applies on macOS / Linux.** |
 | `windowsEnv` | `true` | Windows only: when `true` (the default), once the local endpoint is up and answers as this plugin, in-process Win32 FFI writes `CLOUD_CODE_URL` into `HKCU\Volatile Environment` and sends an Explorer-first `WM_SETTINGCHANGE` broadcast (~13ms), so restarting Antigravity from its normal icon picks it up. Cleared when turned off, when another program holds the port, or automatically by Windows on sign-out/reboot. Set to `false` to disable and use `launch-windows.mjs` instead. |
-| `maxEntries` | `120` | The most entries to add; each reasoning level counts as one. |
+| `maxEntries` | `120` | Each standard or Fast level uses one slot. Complete sets of standard levels get priority in magpie order. Fast levels use the remaining slots. |
 | `orchestrator` | `both` | The Orchestrator roles magpie models can take: `both` (orchestrator and executor), `executors` (executor only), or `off` (neither; flag polls are then no longer kept on Cloud Code, see below). |
 | `excludeProviders` | `[]` | Provider prefixes skipped when injecting models. Empty by default so the plugin follows magpie's own model list alongside Google's native models. Set to `["agy-cli"]` to exclude local `agy-cli` models. |
 | `upstream` | `https://daily-cloudcode-pa.googleapis.com` | Google's Cloud Code address. |

@@ -367,3 +367,68 @@ test('proxy routes Fast GPT variants to /v1/responses with service_tier=priority
   assert.equal(response.usageMetadata.thoughtsTokenCount, 5)
   assert.equal(response.usageMetadata.cachedContentTokenCount, 80)
 })
+
+test('one conversation can switch standard → Fast → standard and survive disabling Fast', async t => {
+  const seen = []
+  const magpie = http.createServer(async (req, res) => {
+    const data = []
+    for await (const chunk of req) data.push(chunk)
+    const body = JSON.parse(Buffer.concat(data).toString())
+    seen.push({ path: req.url, body, session: req.headers['x-magpie-session'] })
+    const text = `answer ${seen.length}`
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify(req.url === RESPONSES_PATH
+      ? { status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text }] }] }
+      : { candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP' }] }))
+  }).listen(0, '127.0.0.1')
+  t.after(() => magpie.close())
+  await once(magpie, 'listening')
+  const dir = tempDir('agy-switch-')
+  const stateFile = path.join(dir, 'state.json')
+  const optionsFile = path.join(dir, 'options.json')
+  fs.writeFileSync(stateFile, JSON.stringify({
+    enabled: true, gatewayUrl: `http://127.0.0.1:${magpie.address().port}`, gatewayKey: 'test-key',
+    models: [{ id: 'acme/gpt-demo', efforts: ['low', 'high'], images: true }],
+  }))
+  const proxy = createProxy({ stateFile, optionsFile, dataDir: dir, options: { upstream: 'http://127.0.0.1:9' } })
+  const { port } = await proxy.listen(0)
+  t.after(() => proxy.close())
+  const contents = [
+    { role: 'user', parts: [{ text: 'read a picture' }, { inlineData: { mimeType: 'image/png', data: 'AAAA' } }] },
+    { role: 'model', parts: [{ functionCall: { name: 'read', id: 'call_a', args: {} } }] },
+    { role: 'user', parts: [{ functionResponse: { name: 'read', id: 'call_a', response: { value: 'green' } } }] },
+  ]
+  const turn = async suffix => {
+    contents.push({ role: 'user', parts: [{ text: `question ${seen.length + 1}` }] })
+    const res = await request(`http://127.0.0.1:${port}/v1internal:generateContent`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: `magpie-acme-gpt-demo-${suffix}`, request: { sessionId: 'same-chat', contents } }),
+    })
+    assert.equal(res.status, 200)
+    const reply = (await res.json()).response.candidates[0].content
+    assert.equal(reply.parts[0].text, `answer ${seen.length}`)
+    contents.push(reply)
+    return seen.at(-1)
+  }
+  const standard = await turn('low')
+  const fast = await turn('low-fast')
+  assert.equal(fast.path, RESPONSES_PATH)
+  assert.equal(fast.body.model, 'acme/gpt-demo')
+  assert.equal(fast.body.service_tier, 'priority')
+  assert.equal(fast.body.reasoning.effort, 'low')
+  assert.equal(fast.body.input[0].content[1].image_url, 'data:image/png;base64,AAAA')
+  assert.equal(fast.body.input[2].call_id, 'call_a')
+  assert.equal(fast.body.input[2].output, '{"value":"green"}')
+  assert.equal(fast.body.input[4].content[0].text, 'answer 1')
+  const back = await turn('low')
+  assert.deepEqual(back.body.contents, contents.slice(0, -1))
+  fs.writeFileSync(optionsFile, JSON.stringify({ gptFastModels: false }))
+  const stale = await turn('low-fast')
+  assert.deepEqual(stale.body.contents, contents.slice(0, -1))
+  for (const req of [standard, back, stale]) {
+    assert.equal(req.path, '/v1beta/models/acme/gpt-demo:generateContent')
+    assert.equal(req.body.generationConfig.thinkingConfig.thinkingLevel, 'low')
+    assert.equal(req.body.service_tier, undefined)
+  }
+  assert.ok(seen.every(req => req.session === 'agy-same-chat'))
+})

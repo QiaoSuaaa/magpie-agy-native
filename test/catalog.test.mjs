@@ -214,6 +214,63 @@ test('injectCatalogue stops at maxEntries, whole models at a time', () => {
   assert.deepEqual(skipped, [{ ref: 'acme/gpt-6.2-sol', why: 'maxEntries' }])
 })
 
+test('Fast uses only slots left after all standard models, including later families', () => {
+  const models = [MODELS[0], MODELS[1], { id: 'acme/gpt-plain', efforts: [] }]
+  const families = groupsFor(models, { gptFastModels: true })
+  const standard = groupsFor(models).flatMap(f => f.variants.map(v => v.id))
+  const bindings = pool()
+  const full = injectCatalogue(googleCatalogue(), families, bindings)
+  for (const room of [5, 6, 7, 8, 9]) {
+    const { catalogue, added } = injectCatalogue(googleCatalogue(), families, bindings, { maxEntries: room })
+    assert.equal(added.length, room)
+    assert.deepEqual(added.filter(id => !id.endsWith('-fast')), standard)
+    for (const id of standard) assert.equal(catalogue.models[id].model, full.catalogue.models[id].model)
+    for (const [group, menu] of Object.entries(catalogue.groupedModels)) {
+      if (!group.startsWith('magpie-')) continue
+      assert.ok(!menu.defaultThinkingSuffix.endsWith('fast'))
+      for (const level of menu.supportedThinkingLevels) assert.ok(added.includes(`${group}-${level.thinkingSuffix}`))
+    }
+  }
+  assert.equal(injectCatalogue(googleCatalogue(), families, bindings).added.length, 9)
+})
+
+test('old plain GPT conversations keep their standard placeholder and resolve across Fast toggles', () => {
+  const file = path.join(tmp(), 'placeholders.json')
+  const models = [{ id: 'acme/gpt-plain' }]
+  const bare = 'magpie-acme-gpt-plain'
+  const id = `${bare}-standard`
+  const oldNumber = new PlaceholderPool(file).bind([bare], [1200]).get(bare)
+  for (const enabled of [true, false, true]) {
+    const groups = groupsFor(models, { gptFastModels: enabled })
+    const { added, catalogue } = injectCatalogue(googleCatalogue(), groups, new PlaceholderPool(file))
+    assert.deepEqual(added, enabled ? [id, `${bare}-fast`] : [id])
+    assert.equal(numberOf(catalogue.models[id]), oldNumber)
+    assert.equal(resolveVariant(bare, groups).ref, models[0].id)
+    assert.equal(resolveVariant(id, groups).serviceTier, undefined)
+    assert.equal(resolveVariant(`${bare}-fast`, groups).serviceTier, enabled ? 'priority' : undefined)
+    assert.equal(resolveVariant(`${bare}-missing`, groups), undefined)
+  }
+})
+
+test('a Fast clash or an occupied placeholder cannot displace standard levels', () => {
+  const groups = groupsFor([MODELS[0]], { gptFastModels: true })
+  const google = googleCatalogue()
+  const clash = groups[0].variants[3].id
+  google.models[clash] = { displayName: 'native' }
+  const first = injectCatalogue(google, groups, pool())
+  assert.equal(first.added.length, 5)
+  assert.equal(first.catalogue.models[clash].displayName, 'native')
+  const bindings = pool()
+  const fastIds = groups[0].variants.slice(3).map(v => v.id)
+  const held = new Set(bindings.bind(fastIds).values())
+  const limited = { models: {} }
+  for (let i = BAND.from; i <= BAND.to; i++) {
+    if (!held.has(i)) limited.models[`native-${i}`] = { model: `MODEL_PLACEHOLDER_M${i}` }
+  }
+  const { added } = injectCatalogue(limited, groups, bindings)
+  assert.deepEqual(added, groups[0].variants.slice(0, 3).map(v => v.id))
+})
+
 test('injectCatalogue never shadows an id Google uses', () => {
   const google = googleCatalogue()
   google.models['magpie-deepseek-deepseek-v4-pro'] = { displayName: 'Google’s own', model: 'MODEL_PLACEHOLDER_M50' }
