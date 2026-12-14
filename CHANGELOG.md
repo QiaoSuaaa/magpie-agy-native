@@ -4,6 +4,19 @@
 
 ---
 
+## `0.1.19`
+
+- 新增 `gptFastModels` 选项（默认开启，支持热生效）：为 GPT 系模型在模型列表中额外拆出独立的 `(Fast)` 条目，保留完整思考强度子菜单；普通条目与原有 Gemini 链路不受影响。
+- 新增 [lib/responses.mjs](lib/responses.mjs)，将 `(Fast)` 条目的请求通过 magpie 的 `/v1/responses` 接口以 `service_tier: "priority"` 转发，并将流式/非流式响应（含文本、思考摘要、工具调用与用量统计）翻译回 Antigravity 格式。
+- 控制台新增「拆出 GPT Fast 模型」开关，并补充对应单元测试与 README 说明。
+
+## `0.1.18`
+
+- 非传输类选项（如 `showGoogleModels`、`nativeEnabled`、`excludeProviders`、`maxEntries`、`orchestrator`、`windowsEnv` 等）改为在守护进程内热读取 `options.json` 生效，不再触发守护进程重启交接；仅 `port`、`upstream`、`proxy` 变更时交接。
+- 控制台运行状态新增「模型目录同步」行，显示 Antigravity 最近拉取模型目录的时间与待同步提示。
+- 修复插件因保存选项重载期间桥接调用超时导致控制台误报保存失败的问题：超时后自动回查确认写入结果。
+- 默认 `excludeProviders` 改为空数组 `[]`，完整跟随 magpie 模型列表，并补充各主流厂商的 `modelProvider` 枚举映射。
+
 ## `0.1.17`
 
 - 控制台新增「显示 Google 原生模型」开关，只影响模型列表，不更改已有会话的路由。
