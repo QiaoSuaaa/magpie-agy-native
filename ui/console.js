@@ -7,7 +7,7 @@
     'native-label': '原生接入', 'native-help': '模型授权由 Agents 页面中的 Antigravity Win Native 开关管理。',
     'windows-label': 'Windows App / IDE 自动接入', 'windows-help': '同步 Windows 用户环境变量，之后启动的其他进程也可能继承。',
     'google-label': '显示 Google 原生模型', 'google-help': '关闭后，有可用的 magpie 模型时只显示 magpie 模型，不改变已有会话的请求路由。',
-    'gpt-fast-label': '拆出 GPT Fast 模型', 'gpt-fast-help': '为 GPT 系模型额外拆出 (Fast) 条目，通过 Responses 通道以 priority 加速计费档位调用。',
+    'gpt-fast-label': 'GPT Fast 档位', 'gpt-fast-help': '在 GPT 系模型的右侧思考强度子菜单中加入 (Fast) 档位，通过 Responses 通道以 priority 加速档位调用。',
     'shell-label': '终端 agy 与 shell 接入', 'shell-help': '适用于 macOS 和 Linux。Windows 不修改 shell 配置。',
     'shell-off': '关闭', 'shell-app': '仅 App', 'shell-all': 'App 和终端 agy', save: '保存设置', 'runtime-title': '运行状态', 'runtime-refresh': '刷新',
   }

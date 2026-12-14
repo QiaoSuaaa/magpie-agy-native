@@ -145,12 +145,17 @@ test('the catalogue keeps every Google entry and gains magpie entries', async ()
   const ids = Object.keys(catalogue.models).filter(id => id.startsWith('magpie-'))
   assert.deepEqual(ids.sort(), [
     'magpie-acme-broken-model',
-    'magpie-acme-gpt-6.2-sol-fast-high',
-    'magpie-acme-gpt-6.2-sol-fast-low',
     'magpie-acme-gpt-6.2-sol-high',
+    'magpie-acme-gpt-6.2-sol-high-fast',
     'magpie-acme-gpt-6.2-sol-low',
+    'magpie-acme-gpt-6.2-sol-low-fast',
     'magpie-deepseek-v4-pro',
   ])
+  assert.equal(catalogue.groupedModels['magpie-acme-gpt-6.2-sol'].defaultThinkingSuffix, 'high')
+  assert.deepEqual(
+    catalogue.groupedModels['magpie-acme-gpt-6.2-sol'].supportedThinkingLevels.map(l => l.thinkingSuffix),
+    ['low', 'high', 'low-fast', 'high-fast'],
+  )
   assert.equal(catalogue.models['magpie-acme-gpt-6.2-sol-high'].apiProvider, 'API_PROVIDER_OPENAI_RESPONSES_VERTEX')
   assert.equal(catalogue.agentModelSorts[0].groups[0].modelIds.length, 8)
   const asked = google.at(-1)
@@ -277,7 +282,7 @@ test('other Cloud Code calls pass through', async () => {
   const health = await (await request(base + '/__agy-native/health')).json()
   assert.equal(health.name, 'magpie-agy-native')
   assert.equal(health.connected, true)
-  assert.equal(health.models, 4)
+  assert.equal(health.models, 3)
 })
 
 test('an entry magpie no longer offers is refused, not sent to Google', async () => {

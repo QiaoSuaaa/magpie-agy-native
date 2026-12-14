@@ -73,7 +73,7 @@ Get-Content -Wait "$HOME\.config\magpie\agy-native\daemon.log"
 | --- | --- | --- |
 | `port` | `47390` | 本地端点的端口，只监听 127.0.0.1。 |
 | `showGoogleModels` | `true` | 是否显示 Google 原生模型。关闭后，接入成功且有 magpie 模型时只显示 magpie 模型；不会改变已有会话的请求路由。 |
-| `gptFastModels` | `true` | 为 GPT 系模型额外拆出 `(Fast)` 条目，通过 magpie 的 `/v1/responses` 接口以 `service_tier: "priority"` 调用。 |
+| `gptFastModels` | `true` | 在 GPT 系模型的右侧思考强度子菜单中加入 `(Fast)` 档位，通过 magpie 的 `/v1/responses` 接口以 `service_tier: "priority"` 调用。 |
 | `nativeEnabled` | `true` | 原生接入总开关。关闭后移除自动接入配置，并暂停向原生模型列表追加 magpie 模型。 |
 | `shell` | `off` | `off`（默认）：不改任何 shell 配置，终端里的 `agy` 照常直连 Google；`all`：所有交互式 shell 都导出 `CLOUD_CODE_URL`，终端里的 `agy` 也会追加模型；`app`：只对 Antigravity App 生效。**注意：Windows 上已关闭 shell 注入（仅支持桌面 App / IDE），该项仅在 macOS / Linux 生效。** |
 | `windowsEnv` | `true` | Windows 专用：`true`（默认）时，打开插件行且本地端点就绪后，通过进程内 Win32 FFI 自动把 `CLOUD_CODE_URL` 写入用户易失环境变量（`HKCU\Volatile Environment`）并优先广播给 Explorer（~13ms），直接点原图标重启 Antigravity 桌面 App 即可生效；关闭行、端口被占用或注销/重启后自动清除。设为 `false` 可关闭，改用桌面启动器 `launch-windows.mjs`。 |

@@ -5,40 +5,72 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { once } from 'node:events'
 import { groupsFor, resolveVariant } from '../lib/models.mjs'
+import { injectCatalogue } from '../lib/catalog.mjs'
+import { PlaceholderPool } from '../lib/placeholders.mjs'
 import { responsesRequest, responsesToGemini, ResponsesStreamConverter, RESPONSES_PATH } from '../lib/responses.mjs'
 import { createProxy } from '../lib/proxy.mjs'
 import { request } from './request.mjs'
 import { tempDir } from './tempdir.mjs'
 
-test('groupsFor splits GPT Fast entries only when gptFastModels is enabled', () => {
+test('groupsFor adds GPT Fast thinking-level variants inside the GPT family when gptFastModels is enabled', () => {
   const models = [
     { id: 'codex/gpt-6.2-sol', name: 'GPT-6.2 Sol · ChatGPT', efforts: ['medium', 'high'] },
+    { id: 'codex/gpt-5-plain', name: 'GPT-5 Plain · ChatGPT', efforts: [] },
     { id: 'agy-cli/gemini-4-neon', name: 'Gemini 4 Neon · Antigravity', efforts: ['medium', 'high'] },
     { id: 'custom/gpt-no-priority', name: 'GPT Local · Custom', efforts: ['high'], service_tiers: [{ id: 'flex' }] },
   ]
   const plain = groupsFor(models, { gptFastModels: false })
-  assert.equal(plain.length, 3)
-
-  const split = groupsFor(models, { gptFastModels: true })
-  assert.equal(split.length, 4)
-  assert.equal(split[0].label, 'GPT-6.2 Sol · ChatGPT')
-  assert.equal(split[0].serviceTier, undefined)
-  assert.equal(split[1].label, 'GPT-6.2 Sol (Fast) · ChatGPT')
-  assert.equal(split[1].serviceTier, 'priority')
-  assert.equal(split[1].group, 'magpie-codex-gpt-6.2-sol-fast')
-  assert.deepEqual(split[1].variants.map(v => v.id), [
-    'magpie-codex-gpt-6.2-sol-fast-medium',
-    'magpie-codex-gpt-6.2-sol-fast-high',
+  assert.equal(plain.length, 4)
+  assert.deepEqual(plain[0].variants.map(v => v.id), [
+    'magpie-codex-gpt-6.2-sol-medium',
+    'magpie-codex-gpt-6.2-sol-high',
   ])
 
-  const resolvedFast = resolveVariant('magpie-codex-gpt-6.2-sol-fast-high', split)
+  const withFast = groupsFor(models, { gptFastModels: true })
+  assert.equal(withFast.length, 4)
+  assert.equal(withFast[0].label, 'GPT-6.2 Sol · ChatGPT')
+  assert.equal(withFast[0].group, 'magpie-codex-gpt-6.2-sol')
+  assert.deepEqual(withFast[0].variants.map(v => v.id), [
+    'magpie-codex-gpt-6.2-sol-medium',
+    'magpie-codex-gpt-6.2-sol-high',
+    'magpie-codex-gpt-6.2-sol-medium-fast',
+    'magpie-codex-gpt-6.2-sol-high-fast',
+  ])
+  assert.deepEqual(withFast[1].variants.map(v => v.id), [
+    'magpie-codex-gpt-5-plain-standard',
+    'magpie-codex-gpt-5-plain-fast',
+  ])
+
+  const resolvedFast = resolveVariant('magpie-codex-gpt-6.2-sol-high-fast', withFast)
   assert.equal(resolvedFast.ref, 'codex/gpt-6.2-sol')
   assert.equal(resolvedFast.effort, 'high')
   assert.equal(resolvedFast.serviceTier, 'priority')
 
-  const resolvedNormal = resolveVariant('magpie-codex-gpt-6.2-sol-high', split)
+  const resolvedNormal = resolveVariant('magpie-codex-gpt-6.2-sol-high', withFast)
   assert.equal(resolvedNormal.ref, 'codex/gpt-6.2-sol')
   assert.equal(resolvedNormal.serviceTier, undefined)
+
+  const dir = tempDir('agy-native-fast-cat-')
+  const pool = new PlaceholderPool(path.join(dir, 'placeholders.json'))
+  const { catalogue } = injectCatalogue({ models: {}, groupedModels: {}, agentModelSorts: [] }, withFast, pool)
+  assert.deepEqual(catalogue.groupedModels['magpie-codex-gpt-6.2-sol'], {
+    displayName: 'GPT-6.2 Sol · ChatGPT',
+    supportedThinkingLevels: [
+      { thinkingSuffix: 'medium', thinkingDisplayName: 'Medium' },
+      { thinkingSuffix: 'high', thinkingDisplayName: 'High' },
+      { thinkingSuffix: 'medium-fast', thinkingDisplayName: 'Medium (Fast)' },
+      { thinkingSuffix: 'high-fast', thinkingDisplayName: 'High (Fast)' },
+    ],
+    defaultThinkingSuffix: 'high',
+  })
+  assert.deepEqual(catalogue.groupedModels['magpie-codex-gpt-5-plain'], {
+    displayName: 'GPT-5 Plain · ChatGPT',
+    supportedThinkingLevels: [
+      { thinkingSuffix: 'standard', thinkingDisplayName: 'Standard' },
+      { thinkingSuffix: 'fast', thinkingDisplayName: 'Fast' },
+    ],
+    defaultThinkingSuffix: 'standard',
+  })
 })
 
 test('responsesRequest translates Gemini contents, tools, schemas, effort, and service_tier', () => {
@@ -156,7 +188,7 @@ test('proxy routes Fast GPT variants to /v1/responses with service_tier=priority
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
-      model: 'magpie-codex-gpt-6.2-sol-fast-high',
+      model: 'magpie-codex-gpt-6.2-sol-high-fast',
       request: { contents: [{ role: 'user', parts: [{ text: 'hello' }] }] },
     }),
   })
