@@ -74,6 +74,7 @@ Get-Content -Wait "$HOME\.config\magpie\agy-native\daemon.log"
 | `port` | `47390` | 本地端点的端口，只监听 127.0.0.1。 |
 | `showGoogleModels` | `true` | 是否显示 Google 原生模型。关闭后，接入成功且有 magpie 模型时只显示 magpie 模型；不会改变已有会话的请求路由。 |
 | `gptFastModels` | `true` | 在 GPT 的「思考深度」菜单中加入 `(Fast)` 档位，通过 magpie 的 `/v1/responses` 以 `service_tier: "priority"` 调用。普通和 Fast 使用同一模型，切换时沿用客户端发送的历史。关闭此选项后，旧 Fast 请求按对应普通档位处理。 |
+| `gptUnifiedResponses` | `false` | 统一 GPT 请求通道。开启后，可选 Fast 的 GPT 普通档也走 `/v1/responses`，明确请求 `default`，仅 Fast 请求 `priority`。同一会话沿用相同的缓存键和历史转换格式。切换服务层级仍可能未命中缓存。若网关不支持，关闭本选项即可让普通档恢复原通道。 |
 | `nativeEnabled` | `true` | 原生接入总开关。关闭后移除自动接入配置，并暂停向原生模型列表追加 magpie 模型。 |
 | `shell` | `off` | `off`（默认）：不改任何 shell 配置，终端里的 `agy` 照常直连 Google；`all`：所有交互式 shell 都导出 `CLOUD_CODE_URL`，终端里的 `agy` 也会追加模型；`app`：只对 Antigravity App 生效。**注意：Windows 上已关闭 shell 注入（仅支持桌面 App / IDE），该项仅在 macOS / Linux 生效。** |
 | `windowsEnv` | `true` | Windows 专用：`true`（默认）时，打开插件行且本地端点就绪后，通过进程内 Win32 FFI 自动把 `CLOUD_CODE_URL` 写入用户易失环境变量（`HKCU\Volatile Environment`）并优先广播给 Explorer（~13ms），直接点原图标重启 Antigravity 桌面 App 即可生效；关闭行、端口被占用或注销/重启后自动清除。设为 `false` 可关闭，改用桌面启动器 `launch-windows.mjs`。 |
@@ -131,7 +132,7 @@ Get-Content -Wait "$HOME\.config\magpie\agy-native\daemon.log"
 | 路径 | 内容 |
 | --- | --- |
 | `~/.config/magpie/agy-native.json` | magpie 写入的开关状态、网关地址、这一行的 key 和模型列表 |
-| `~/.config/magpie/agy-native/daemon.log` | 端点日志：每一轮用了哪个模型、耗时和 token 数，以及拒绝某个请求时是因为哪个请求头；不记请求内容和令牌 |
+| `~/.config/magpie/agy-native/daemon.log` | 记录模型、耗时、token 数和导致拒绝的请求头名称。Responses 另记插件请求 `requested`、网关发出 `sent`（仅在网关提供时）、原始回报 `reported`、可确认档位 `served` 和缓存读取 token 数 `cached`。`?` 表示未知，`sent=none` 表示网关未指定档位，`cached=0` 表示零命中。Codex 订阅回报 `default` 时记为 `served=?`，不能据此断定降级。不记录请求内容和令牌。 |
 | `~/.config/magpie/agy-native/placeholders.json` | 每个 magpie 条目对应的占位编号，让保存过的模型设置在重启后仍指向同一个模型 |
 | `~/.config/magpie/agy-native/signature-vault.json` | magpie 模型在工具调用上的推理签名，最多 5000 条，保留 30 天 |
 | `~/.config/magpie/agy-native/backups/` | shell 配置文件首次修改前的备份，以及哪些配置文件是插件新建的 |

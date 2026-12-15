@@ -368,17 +368,38 @@ test('proxy routes Fast GPT variants to /v1/responses with service_tier=priority
   assert.equal(response.usageMetadata.cachedContentTokenCount, 80)
 })
 
-test('one conversation can switch standard → Fast → standard and survive disabling Fast', async t => {
+async function switchingProxy(t) {
   const seen = []
   const magpie = http.createServer(async (req, res) => {
     const data = []
     for await (const chunk of req) data.push(chunk)
     const body = JSON.parse(Buffer.concat(data).toString())
     seen.push({ path: req.url, body, session: req.headers['x-magpie-session'] })
+    if (body.model === 'acme/gpt-reject') {
+      res.writeHead(400, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ error: { message: 'Unsupported tier' } }))
+      return
+    }
+    const tier = {
+      'codex/gpt-demo': 'default', 'acme/gpt-remote': 'default', 'acme/gpt-auto': 'auto',
+      'acme/gpt-invalid': 'unexpected-tier-value', 'codex/gpt-confirmed': 'priority',
+    }[body.model]
+    if (body.model === 'acme/gpt-remote') {
+      res.setHeader('X-Magpie-Tier-Sent', 'priority')
+      res.setHeader('X-Magpie-Tier-Unsaid', '1')
+    }
+    if (body.model === 'acme/gpt-invalid') res.setHeader('X-Magpie-Tier-Sent', 'unexpected-header-value')
+    if (body.model === 'acme/gpt-auto') res.setHeader('X-Magpie-Tier-Sent', 'none')
+    if (body.stream) {
+      const response = { status: 'completed', service_tier: tier ?? 'default', usage: { input_tokens: 100, input_tokens_details: { cached_tokens: 0 } } }
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      res.end(`data: ${JSON.stringify({ type: 'response.completed', response })}\n\n`)
+      return
+    }
     const text = `answer ${seen.length}`
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end(JSON.stringify(req.url === RESPONSES_PATH
-      ? { status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text }] }] }
+      ? { status: 'completed', service_tier: tier, output: [{ type: 'message', content: [{ type: 'output_text', text }] }] }
       : { candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP' }] }))
   }).listen(0, '127.0.0.1')
   t.after(() => magpie.close())
@@ -388,9 +409,17 @@ test('one conversation can switch standard → Fast → standard and survive dis
   const optionsFile = path.join(dir, 'options.json')
   fs.writeFileSync(stateFile, JSON.stringify({
     enabled: true, gatewayUrl: `http://127.0.0.1:${magpie.address().port}`, gatewayKey: 'test-key',
-    models: [{ id: 'acme/gpt-demo', efforts: ['low', 'high'], images: true }],
+    models: [
+      { id: 'acme/gpt-demo', efforts: ['low', 'high'], images: true },
+      ...['codex/gpt-demo', 'codex/gpt-confirmed', 'acme/gpt-remote', 'acme/gpt-auto', 'acme/gpt-invalid']
+        .map(id => ({ id, efforts: ['low'] })),
+      { id: 'acme/gpt-reject', efforts: ['low'] },
+      { id: 'acme/gpt-limited', efforts: ['low'], service_tiers: [] },
+      { id: 'acme/other', efforts: ['low'] },
+    ],
   }))
-  const proxy = createProxy({ stateFile, optionsFile, dataDir: dir, options: { upstream: 'http://127.0.0.1:9' } })
+  const logs = []
+  const proxy = createProxy({ stateFile, optionsFile, dataDir: dir, log: (_, line) => logs.push(line), options: { upstream: 'http://127.0.0.1:9' } })
   const { port } = await proxy.listen(0)
   t.after(() => proxy.close())
   const contents = [
@@ -398,6 +427,77 @@ test('one conversation can switch standard → Fast → standard and survive dis
     { role: 'model', parts: [{ functionCall: { name: 'read', id: 'call_a', args: {} } }] },
     { role: 'user', parts: [{ functionResponse: { name: 'read', id: 'call_a', response: { value: 'green' } } }] },
   ]
+  return { port, contents, optionsFile, seen, logs }
+}
+
+test('Responses logs distinguish requested, sent and served tiers for JSON and SSE', async t => {
+  const { port, logs } = await switchingProxy(t)
+  for (const method of ['generateContent', 'streamGenerateContent?alt=sse']) {
+    for (const [model, expected] of [
+      ['codex-gpt-demo', 'sent=?, reported=default, served=?'],
+      ['codex-gpt-confirmed', 'sent=?, reported=priority, served=priority'],
+      ['acme-gpt-remote', 'sent=priority, reported=default, served=?'],
+      ['acme-gpt-auto', 'sent=none, reported=auto, served=?'],
+      ['acme-gpt-invalid', 'sent=?, reported=?, served=?'],
+    ]) {
+      const from = logs.length
+      const res = await request(`http://127.0.0.1:${port}/v1internal:${method}`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model: `magpie-${model}-low-fast`, request: {
+          sessionId: 'private-session', contents: [{ role: 'user', parts: [{ text: 'private-prompt' }] }],
+        } }),
+      })
+      assert.equal(res.status, 200)
+      const line = logs.slice(from).find(s => s.includes('requested=priority'))
+      assert.ok(line?.includes(expected), `${method} ${model}: ${line}`)
+    }
+  }
+  assert.doesNotMatch(logs.join('\n'), /private-session|private-prompt|unexpected-header-value|unexpected-tier-value/)
+})
+
+test('unified GPT keeps identical payloads across tiers, respects opt-out and never retries', async t => {
+  const { port, contents, optionsFile, seen, logs } = await switchingProxy(t)
+  const send = async (entry, stream = false, status = 200) => {
+    const before = seen.length
+    const method = stream ? 'streamGenerateContent?alt=sse' : 'generateContent'
+    const res = await request(`http://127.0.0.1:${port}/v1internal:${method}`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: `magpie-acme-${entry}`, request: {
+        sessionId: 'same-chat', contents, systemInstruction: { parts: [{ text: 'test instructions' }] },
+        tools: [{ functionDeclarations: [{ name: 'read', description: 'read a file' }] }],
+      } }),
+    })
+    assert.equal(res.status, status)
+    assert.equal(seen.length, before + 1)
+    return seen.at(-1)
+  }
+  fs.writeFileSync(optionsFile, JSON.stringify({ gptUnifiedResponses: true }))
+  const standard = await send('gpt-demo-low')
+  const fast = await send('gpt-demo-low-fast')
+  assert.equal(standard.path, RESPONSES_PATH)
+  assert.equal(standard.session, 'agy-same-chat')
+  assert.equal(standard.body.prompt_cache_key, standard.session)
+  assert.equal(standard.body.service_tier, 'default')
+  assert.deepEqual(fast, { ...standard, body: { ...standard.body, service_tier: 'priority' } })
+  assert.deepEqual(await send('gpt-demo-low'), standard)
+  assert.ok(logs.some(line => line.includes('sent=?, reported=?, served=?, cached=?')))
+  const streamed = await send('gpt-demo-low', true)
+  assert.equal(streamed.body.service_tier, 'default')
+  assert.ok(logs.some(line => line.includes('reported=default, served=default, cached=0')))
+  await send('gpt-demo-low-fast', true)
+  assert.ok(logs.some(line => line.includes('requested=priority') && line.includes('reported=default')))
+  assert.ok(!logs.join('\n').includes('same-chat'))
+  assert.match((await send('other-low')).path, /^\/v1beta\/models\//)
+  assert.match((await send('gpt-limited-low')).path, /^\/v1beta\/models\//)
+  await send('gpt-reject-low', false, 400)
+  fs.writeFileSync(optionsFile, JSON.stringify({ gptUnifiedResponses: true, gptFastModels: false }))
+  assert.deepEqual(await send('gpt-demo-low-fast'), standard)
+  fs.writeFileSync(optionsFile, JSON.stringify({ gptUnifiedResponses: false }))
+  assert.match((await send('gpt-demo-low')).path, /^\/v1beta\/models\//)
+})
+
+test('one conversation can switch standard → Fast → standard and survive disabling Fast', async t => {
+  const { port, contents, optionsFile, seen } = await switchingProxy(t)
   const turn = async suffix => {
     contents.push({ role: 'user', parts: [{ text: `question ${seen.length + 1}` }] })
     const res = await request(`http://127.0.0.1:${port}/v1internal:generateContent`, {

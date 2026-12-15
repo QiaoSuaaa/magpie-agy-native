@@ -12,6 +12,7 @@ const DEFAULTS = {
   nativeEnabled: String(optionsOf({}).nativeEnabled),
   showGoogleModels: String(optionsOf({}).showGoogleModels),
   gptFastModels: String(optionsOf({}).gptFastModels),
+  gptUnifiedResponses: String(optionsOf({}).gptUnifiedResponses),
   port: String(DEFAULT_PORT),
   shell: optionsOf({}).shell,
   windowsEnv: String(optionsOf({}).windowsEnv),

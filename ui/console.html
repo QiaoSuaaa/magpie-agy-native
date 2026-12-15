@@ -35,6 +35,10 @@
           <span><strong id="gpt-fast-label">GPT Fast options</strong><small id="gpt-fast-help">Add (Fast) options inside each GPT model’s thinking submenu, using priority service tier via Responses.</small></span>
           <input id="gpt-fast" type="checkbox" role="switch" aria-describedby="gpt-fast-help">
         </label>
+        <label class="row" for="gpt-unified">
+          <span><strong id="gpt-unified-label">Use Responses for both GPT tiers</strong><small id="gpt-unified-help">Keep the request format consistent when switching tiers on Fast-capable models. Ordinary requests specify the standard tier. Cache hits depend on the provider.</small></span>
+          <input id="gpt-unified" type="checkbox" role="switch" aria-describedby="gpt-unified-help">
+        </label>
         <label class="row" for="shell">
           <span><strong id="shell-label">Shell integration</strong><small id="shell-help">Applies on macOS and Linux. Windows shell profiles are left alone.</small></span>
           <select id="shell" aria-describedby="shell-help">
