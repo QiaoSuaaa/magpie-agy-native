@@ -155,7 +155,7 @@ test('Windows console offers upgrade only for an older installation and can rein
     context.agyRuntimeStatus = {
       at: Date.now(), fastButtonAvailable: true,
       fastButtonVersions: { bundled: '0.0.3', installed, upgradeAvailable: installed === '0.0.2' },
-      fastButtonInstall: actions.length ? { id: actions.at(-1), state: 'installed' } : undefined,
+      fastButtonInstall: actions.length ? { id: actions.at(-1), state: 'installed', activation: actions.length === 1 ? 'visible' : 'manual' } : undefined,
     }
     queueMicrotask(() => tag.onload?.())
   })
@@ -168,8 +168,10 @@ test('Windows console offers upgrade only for an older installation and can rein
   assert.equal(reinstall.hidden, false)
   await upgrade.events.click()
   assert.match(actions[0], /^upgrade-/)
+  assert.match(elements['fast-button-note'].textContent, /闪电按钮已显示/)
   assert.equal(upgrade.hidden, true)
   assert.equal(reinstall.disabled, false)
   await reinstall.events.click()
   assert.match(actions[1], /^reinstall-/)
+  assert.match(elements['fast-button-note'].textContent, /安装成功。未能自动加载/)
 })

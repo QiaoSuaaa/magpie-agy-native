@@ -316,7 +316,7 @@ test('a reused Windows supervisor publishes the result of a new Fast button inst
 
   const options = { fastButtonInstallRequest: 'fast-request-1234' }
   assert.equal(startSupervisor({ options }), supervisor)
-  await waitFor(() => fs.readFileSync(statusFile, 'utf8').includes('"fastButtonInstall":{"id":"fast-request-1234","state":"installed"}'))
+  await waitFor(() => fs.readFileSync(statusFile, 'utf8').includes('"fastButtonInstall":{"id":"fast-request-1234","state":"installed","activation":"manual"}'))
   assert.match(fs.readFileSync(statusFile, 'utf8'), /"fastButtonVersions":\{"bundled":"0\.0\.3","installed":"0\.0\.3"\}/)
   assert.ok(fs.existsSync(manifest))
   assert.ok(log.some(message => message.includes('Fast button installer (installed)')))

@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
 const mode = process.argv[2] ?? '--load'
-if (!['--check', '--load', '--remove'].includes(mode) || process.argv.length > 3) {
-  console.error('Usage: node activate.mjs [--check | --load | --remove]')
+const report = mode === '--load' && process.argv[3] === '--report'
+if (!['--check', '--load', '--remove'].includes(mode) || process.argv.length > (report ? 4 : 3)) {
+  console.error('Usage: node activate.mjs [--check | --load [--report] | --remove]')
   process.exit(2)
 }
 
@@ -88,8 +89,8 @@ try {
     const expression = `(() => {\nif (location.origin !== ${JSON.stringify(origin)}) return 'changed';\n${code}\nreturn document.querySelector('[data-testid="win-native-fast-prototype"]') ? 'visible' : globalThis.agyWinNativeFastPrototype ? 'loaded' : 'removed';\n})()`
     const state = await evaluate(socket, expression)
     if (state === 'changed') throw new Error('The Hub navigated before activation. Nothing was loaded.')
-    if (state === 'visible') console.log('Fast prototype loaded; the button is visible next to the current model.')
-    else if (state === 'loaded') console.log('Fast prototype loaded. Select a GPT model with a matching Fast option.')
+    if (state === 'visible') console.log(report ? state : 'Fast prototype loaded; the button is visible next to the current model.')
+    else if (state === 'loaded') console.log(report ? state : 'Fast prototype loaded. Select a GPT model with a matching Fast option.')
     else if (state === 'removed') console.log('Fast prototype is not running in the current Hub.')
     else throw new Error('Unexpected response from the local Hub.')
   }

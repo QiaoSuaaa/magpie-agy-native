@@ -69,7 +69,7 @@ Get-Content -Wait "$HOME\.config\magpie\agy-native\daemon.log"
 
 用 `magpie plugin options magpie-agy-native '{…}'` 设置，或者在插件页点「选项」。
 
-Windows 用户也可在控制台点击「安装 Fast 按钮」，由 Win Native 执行随包的本地安装命令。默认不安装；安装不等于激活，后续步骤见[原型说明](experiments/fast-composer-button/README.md)。失败时可查看 magpie 插件日志。
+Windows 用户也可在控制台点击「安装 Fast 按钮」，由 Win Native 执行随包的本地安装命令。默认不安装。安装成功后会尝试在当前桌面窗口加载按钮，手动加载步骤见[原型说明](experiments/fast-composer-button/README.md)。失败时可查看 magpie 插件日志。
 
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |

@@ -1,10 +1,10 @@
 # 输入框 Fast 按钮：本地原型
 
-这是 Antigravity **桌面 App** 的 Fast 按钮原型，按 [官方插件清单格式](https://antigravity.google/docs/build-plugins/) 打包，支持桌面 App 的官方本地插件目录安装。**安装只登记插件，不会自动显示按钮**：公开的插件格式没有输入框按钮或渲染脚本入口，所以仍需手动加载一次脚本。它不修改主题、Win Native 或应用安装文件，也不会开启调试端口。可通过下文的一键命令复用现有本地调试桥，或手动从 DevTools 加载。按钮脚本只在当前窗口生命周期内运行，不发送模型请求，也不读取账号或聊天内容。
+这是 Antigravity **桌面 App** 的 Fast 按钮原型，按 [官方插件清单格式](https://antigravity.google/docs/build-plugins/) 打包，支持桌面 App 的官方本地插件目录安装。Win Native 控制台在安装、升级或重装成功后，会尝试复用现有的本地调试桥，把新版脚本加载到当前桌面窗口。它不修改主题、Win Native 或应用安装文件，也不会开启调试端口。可通过下文的一键命令复用现有本地调试桥，或手动从 DevTools 加载。按钮脚本只在当前窗口生命周期内运行，不发送模型请求，也不读取账号或聊天内容。
 
 ## 安装
 
-Windows 上可以从 Win Native 控制台点击 **安装 Fast 按钮**。检测到已装版本时，可以点 **一键重装** 安装随包版本；随包版本更新时，还会显示 **升级**。两种操作都会把原目录备份到 `%USERPROFILE%\.gemini\config\` 下的 `win-native-fast-button-*\previous`，具体路径见 magpie 插件日志。完成后按下一节加载新版脚本。之前保存过 DevTools snippet 的话，需用新版脚本替换旧内容。
+Windows 上可以从 Win Native 控制台点击 **安装 Fast 按钮**。检测到已装版本时，可以点 **一键重装** 安装随包版本；随包版本更新时，还会显示 **升级**。两种操作都会把原目录备份到 `%USERPROFILE%\.gemini\config\` 下的 `win-native-fast-button-*\previous`，具体路径见 magpie 插件日志。若控制台提示未能自动加载，可按下一节手动加载新版脚本。之前保存过 DevTools snippet 的话，需用新版脚本替换旧内容。
 
 也可以在仓库根目录运行以下命令，自动复制到桌面 App 的用户插件目录，不覆盖已有插件：
 

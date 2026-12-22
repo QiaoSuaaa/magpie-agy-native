@@ -69,7 +69,7 @@ The console’s **Runtime status** section shows the daemon version, attachment,
 
 Set them with `magpie plugin options magpie-agy-native '{…}'`, or with Options on the plugin page.
 
-On Windows, use **Install Fast button** in the console to run the bundled local installer. Installation is opt-in and does not activate the button. See the [prototype instructions](experiments/fast-composer-button/README.md); on failure, check the magpie plugin log.
+On Windows, use **Install Fast button** in the console to run the bundled local installer. Installation is opt-in. After installing, the console attempts to load the button in the current desktop window. See the [prototype instructions](experiments/fast-composer-button/README.md); on failure, check the magpie plugin log.
 
 | Option | Default | Description |
 | --- | --- | --- |
