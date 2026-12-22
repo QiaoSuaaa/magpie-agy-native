@@ -21,7 +21,7 @@ test('Fast button installation is opt-in, Windows-only, and does not overwrite',
 
   await run('action-test-01')
   const installed = path.join(target(home), 'plugin.json')
-  assert.equal(JSON.parse(fs.readFileSync(installed)).version, '0.0.2')
+  assert.equal(JSON.parse(fs.readFileSync(installed)).version, '0.0.3')
   assert.deepEqual(installReceipt(dir), { id: 'action-test-01', state: 'installed' })
   await run('action-test-01')
   assert.equal(logs.length, 1, 'the same action is not executed twice')

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { groupsFor } from '../../lib/models.mjs'
 
 const source = readFileSync(new URL('./fast-button.js', import.meta.url), 'utf8')
 const standard = { modelId: 'magpie-codex-gpt-6.2-sol-medium', label: 'GPT-6.2 Sol · ChatGPT (Medium)' }
@@ -59,10 +60,34 @@ test('switches both ways in the same conversation and updates the button from se
   assert.equal(app.button, undefined)
 })
 
-test('hides on unrelated models or efforts', () => {
-  const app = launch({ current: { modelId: 'gemini-neon', label: 'Gemini Neon' } })
-  assert.equal(app.button, undefined)
-  app.picker.selectedModel = { modelId: 'magpie-codex-gpt-6.2-sol-high', label: 'GPT-6.2 Sol · ChatGPT (High)' }
+test('switches all listed GPT effort pairs, preserving the model, provider and effort', () => {
+  const families = groupsFor([
+    { id: 'codex/gpt-6.2-sol', name: 'GPT-6.2 Sol · ChatGPT', efforts: ['low', 'medium', 'high', 'xhigh'] },
+    { id: 'other/gpt-6.2-sol', name: 'GPT-6.2 Sol · Other', efforts: ['high'] },
+    { id: 'other/gpt-6.3', name: 'GPT-6.3 · Other' },
+  ], { gptFastModels: true })
+  const options = families.flatMap(family => family.variants).map(variant => ({ ...variant, modelId: variant.id }))
+  for (const family of families) {
+    for (const variant of family.variants.filter(variant => !variant.serviceTier)) {
+      const target = family.variants.find(candidate => candidate.effort === variant.effort && candidate.serviceTier === 'priority')
+      const app = launch({ current: variant, options })
+      app.button.click()
+      app.tick()
+      assert.equal(app.button.attributes['aria-pressed'], 'true')
+      app.button.click()
+      app.tick()
+      assert.equal(app.button.attributes['aria-pressed'], 'false')
+      assert.deepEqual(app.selected, [[target.label, 'test-conversation'], [variant.label, 'test-conversation']])
+    }
+  }
+})
+
+test('supports picker entries with labels only and hides on unrelated models', () => {
+  const labelOnly = [{ label: standard.label }, { label: fast.label }]
+  const app = launch({ current: labelOnly[0], options: labelOnly })
+  app.button.click()
+  assert.deepEqual(app.selected, [[fast.label, 'test-conversation']])
+  app.picker.selectedModel = { modelId: 'gemini-neon', label: 'Gemini Neon' }
   app.tick()
   assert.equal(app.button, undefined)
 })
@@ -91,6 +116,9 @@ test('suppresses duplicate clicks until the actual selection is confirmed', () =
   assert.equal(app.button.disabled, true)
   assert.equal(app.button.attributes['aria-busy'], 'true')
   assert.equal(app.button.attributes['aria-pressed'], 'false')
+  app.picker.selectedModel = { modelId: 'magpie-codex-gpt-6.2-sol-high-fast', label: 'GPT-6.2 Sol · ChatGPT (High · Fast)' }
+  app.tick()
+  assert.equal(app.button.attributes['aria-busy'], 'true', 'a different effort does not confirm the pending Medium switch')
   assert.equal(app.selected.length, 1)
   app.picker.selectedModel = fast
   app.tick()

@@ -89,7 +89,7 @@ try {
     const state = await evaluate(socket, expression)
     if (state === 'changed') throw new Error('The Hub navigated before activation. Nothing was loaded.')
     if (state === 'visible') console.log('Fast prototype loaded; the button is visible next to the current model.')
-    else if (state === 'loaded') console.log('Fast prototype loaded. Select GPT-6.2 Sol Medium to show the button.')
+    else if (state === 'loaded') console.log('Fast prototype loaded. Select a GPT model with a matching Fast option.')
     else if (state === 'removed') console.log('Fast prototype is not running in the current Hub.')
     else throw new Error('Unexpected response from the local Hub.')
   }

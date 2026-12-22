@@ -4,7 +4,9 @@
 
 ## 安装
 
-在仓库根目录运行以下命令，自动复制到桌面 App 的用户插件目录，不覆盖已有插件：
+Windows 上可以从 Win Native 控制台点击 **安装 Fast 按钮**。若已装过旧版原型，先退出 Antigravity，把 `%USERPROFILE%\.gemini\config\plugins\win-native-fast-button` 移到插件目录之外，再点安装并重开 Antigravity。安装后按下一节加载新版脚本。之前保存过 DevTools snippet 的话，需用新版脚本替换旧内容。
+
+也可以在仓库根目录运行以下命令，自动复制到桌面 App 的用户插件目录，不覆盖已有插件：
 
 ```text
 node experiments/fast-composer-button/install.mjs
@@ -26,10 +28,10 @@ node experiments/fast-composer-button/activate.mjs --load
 
 ## 启动按钮测试
 
-1. 确认 Win Native 是 0.1.24 或更新版本，控制台同时开启 **GPT Fast 档位**、**Fast 独立显示**。保存后重开 Antigravity；先确认原菜单能手动选到 GPT-6.2 Sol 的普通 Medium 和 Medium Fast。
-2. 在桌面 App 选中 **GPT-6.2 Sol · ChatGPT Medium**，等当前任务停止生成。如果这个 App 的菜单有开发者工具入口，打开它（有些版本也接受 `Ctrl+Shift+I`）。如果不能打开，就先停在这里；此原型不提供强制开启、启动参数注入或自动安装。
+1. 确认 Win Native 是 0.1.24 或更新版本，在控制台开启 **GPT Fast 档位**。如果主题隐藏了 Fast 子菜单，再开启 **Fast 独立显示**。保存并重开 Antigravity 后，确认模型列表里能选到同一 GPT 模型、同一思考强度的普通和 Fast 档位。
+2. 在桌面 App 选中有 Fast 配对的 GPT 档位，等当前任务停止生成。从应用菜单打开开发者工具（有些版本也接受 `Ctrl+Shift+I`）。
 3. 在 DevTools 打开 **Sources → Snippets → New snippet**，把同目录 `fast-button.js` 全文复制进去，点击运行（或按 `Ctrl+Enter`）。应在模型名旁看到 **Fast**。若看不到，先确认 DevTools 对应的是显示输入框的桌面窗口，不是 IDE 或别的页面。
-4. 点击 **Fast**，等客户端确认切换到 **GPT-6.2 Sol Medium Fast** 后，按钮才亮起并允许切回普通档。约 2.5 秒未确认就停止等待，不自动重试；此时用原生菜单完成切换。不要先发消息；先确认选择器里的实际选择确实变化。选其他模型、档位或 Gemini 时，按钮应消失；无法找到对应条目时，应不执行切换。
+4. 点击闪电按钮，例如从 **GPT-6.2 Sol High** 切到 **GPT-6.2 Sol High Fast**。客户端确认后，按钮才亮起并允许切回普通档。约 2.5 秒未确认就停止等待，可在原生菜单手动切换。按钮只切换 Fast 状态，保留当前模型和思考强度。没有可用的配对条目时，按钮无法切换。
 5. 如需验证请求，再手动分别发送一条短消息，对比代理日志。Fast 应发出 `priority`；普通档不应发出 `priority`。脚本自身不会发送消息，也不改 Turbo。
 
 ## 移除

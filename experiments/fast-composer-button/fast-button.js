@@ -7,21 +7,38 @@
   const composer = '[data-testid="agent-input-box"]'
   const trigger = '[data-testid="model-selector-trigger"]'
   const busy = '[data-testid="input-cancel-button"], [data-testid="stop-button"], button[aria-label*="Stop generating" i], button[aria-label*="Stop generation" i], [data-orb-state="running"], [data-orb-state="steer"], [data-orb-state="waiting"]'
-  const ids = ['magpie-codex-gpt-6.2-sol-medium', 'magpie-codex-gpt-6.2-sol-medium-fast']
-  const labels = ['GPT-6.2 Sol · ChatGPT (Medium)', 'GPT-6.2 Sol · ChatGPT (Medium · Fast)']
   const confirmationMs = 2500
   let button, probeTimer, pending, removed = false
 
-  function slot(option) {
-    if (!option || typeof option !== 'object') return -1
-    const refs = [option.modelId, option.value, option.id, option.model].filter(x => typeof x === 'string')
-    const slotByLabel = labels.indexOf(typeof option.label === 'string' ? option.label.trim() : '')
-    const explicit = refs.filter(x => x.startsWith('magpie-'))
-    if (explicit.length) {
-      const found = ids.indexOf(explicit[0])
-      return found >= 0 && explicit.every(x => x === ids[found]) && (slotByLabel < 0 || slotByLabel === found) ? found : -1
+  function variant(option) {
+    const label = typeof option?.label === 'string' ? option.label.trim() : ''
+    if (!/(?:^|[-_./\s])gpt(?:[-_.\d\s]|$)/i.test(label)) return null
+    const ids = new Set([option.modelId, option.value, option.id, option.model]
+      .filter(value => typeof value === 'string' && value.startsWith('magpie-')))
+    if (ids.size > 1) return null
+    return { label, id: ids.values().next().value }
+  }
+
+  function counterpart({ label, id }) {
+    const withEffort = !id?.endsWith('-standard') && / \([^()]+\)$/.test(label)
+    const active = label.endsWith(' · Fast)') || label.endsWith(' (Fast)')
+    if (id && active !== id.endsWith('-fast')) return null
+    if (active) {
+      return {
+        active,
+        label: label.endsWith(' (Fast)') ? label.slice(0, -7) : label.replace(/ · Fast\)$/, ')'),
+        id: id && (label.endsWith(' (Fast)') ? `${id.slice(0, -5)}-standard` : id.slice(0, -5)),
+      }
     }
-    return slotByLabel
+    return {
+      active,
+      label: withEffort ? `${label.slice(0, -1)} · Fast)` : `${label} (Fast)`,
+      id: id && `${withEffort ? id : id.replace(/-standard$/, '')}-fast`,
+    }
+  }
+
+  function sameVariant(actual, expected) {
+    return actual?.label === expected.label && (!actual.id || !expected.id || actual.id === expected.id)
   }
 
   function currentFiber(element) {
@@ -46,8 +63,9 @@
       if (!conversationId && typeof props.conversationId === 'string') conversationId = props.conversationId
     }
     const selected = picker?.selectedModel ?? selectorContext?.selectedModel ?? (conversationId && modelContext?.getModelConfigForConversation?.(conversationId))
-    const index = slot(selected)
-    if (index < 0) return null
+    const current = variant(selected)
+    const expected = current && counterpart(current)
+    if (!expected) return null
 
     const options = [...(picker?.modelOptions ?? []), ...(selectorContext?.modelOptions ?? []), ...(Array.isArray(modelContext?.visibleModelConfigs) ? modelContext.visibleModelConfigs : [])]
     for (const group of selectorContext?.groups ?? []) {
@@ -56,13 +74,18 @@
     selectorContext?.effortIndex?.forEach(group => {
       if (typeof group?.forEach === 'function') group.forEach(option => options.push(option))
     })
-    const matches = options.filter(option => slot(option) === 1 - index && !option.disabled && !option.hidden && !option.isHidden && !option.isDeprecated && !option.deprecated)
-    const exactLabels = new Set(matches.map(o => typeof o.label === 'string' ? o.label : ''))
-    const target = exactLabels.size === 1 ? matches[0] : null
+    const matches = options
+      .filter(option => option && !option.disabled && !option.hidden && !option.isHidden && !option.isDeprecated && !option.deprecated)
+      .map(option => ({ option, variant: variant(option) }))
+      .filter(match => match.variant?.label === expected.label)
+    const ids = new Set(matches.map(match => match.variant.id).filter(Boolean))
+    const labels = new Set(matches.map(match => match.option.label))
+    const match = ids.size <= 1 && labels.size === 1 ? matches.find(match => match.variant.id) ?? matches[0] : null
+    const target = match && sameVariant(match.variant, expected) ? match.option : null
     const select = modelContext && conversationId && target?.label
       ? () => modelContext.setModelConfigByLabelForConversation(target.label, conversationId, false)
       : picker && target ? () => picker.setSelectedModel(target) : null
-    return { index, conversationId, select, disabled: [picker, selectorContext].some(x => x?.disabled || x?.isDisabled || x?.locked) }
+    return { current, active: expected.active, target: match?.variant, conversationId, select, disabled: [picker, selectorContext].some(x => x?.disabled || x?.isDisabled || x?.locked) }
   }
 
   function detach() {
@@ -81,10 +104,11 @@
       if (!state || !view) return detach()
       const generating = [...view.querySelectorAll(busy)].some(node => node.getClientRects().length)
       const scope = state.conversationId || anchor
-      if (pending && (pending.scope !== scope || state.index === pending.target)) pending = undefined
+      if (pending && (pending.scope !== scope || sameVariant(state.current, pending.target)
+        || (pending.failed && !sameVariant(state.current, pending.source)))) pending = undefined
       if (pending && Date.now() >= pending.deadline) pending.failed = true
       if (click && button?.previousElementSibling === anchor && !generating && !state.disabled && state.select && !pending) {
-        const attempt = pending = { scope, target: 1 - state.index, deadline: Date.now() + confirmationMs, failed: false }
+        const attempt = pending = { scope, source: state.current, target: state.target, deadline: Date.now() + confirmationMs, failed: false }
         const fail = () => {
           if (removed || pending !== attempt) return
           attempt.failed = true
@@ -97,7 +121,7 @@
         button = document.createElement('button')
         button.type = 'button'
         button.dataset.testid = 'win-native-fast-prototype'
-        button.setAttribute('aria-label', 'Fast: GPT-6.2 Sol Medium')
+        button.setAttribute('aria-label', 'GPT Fast')
         Object.assign(button.style, {
           display: 'inline-grid', placeItems: 'center', alignSelf: 'center', width: '25px', height: '25px',
           marginInlineStart: '3px', padding: '0', borderRadius: '6px', border: '0', color: 'inherit', flexShrink: '0',
@@ -112,7 +136,7 @@
         button.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); refresh(true) })
         anchor.after(button)
       }
-      const active = state.index === 1
+      const active = state.active
       button.setAttribute('aria-pressed', String(active))
       button.setAttribute('aria-busy', String(Boolean(pending && !pending.failed)))
       button.disabled = generating || state.disabled || !state.select || Boolean(pending)
@@ -124,7 +148,7 @@
         ? pending.failed ? 'Switch not confirmed. Use the model picker; no retry was sent.' : 'Waiting for Antigravity to confirm the switch…'
         : generating ? 'Wait for the current generation to finish' : !state.select
           ? 'Matching model not available; enable GPT Fast and Fast standalone display, then reload'
-          : active ? 'Switch to GPT-6.2 Sol Medium (standard)' : 'Switch to GPT-6.2 Sol Medium Fast (priority)'
+          : `Switch to ${state.target.label}`
     } catch {
       detach()
       if (click) console.warn('[Win Native Fast] This picker could not be controlled. Use the model picker.')
@@ -141,5 +165,5 @@
   }
   probeTimer = setInterval(refresh, 400)
   refresh()
-  console.info('[Win Native Fast] Prototype loaded. Select GPT-6.2 Sol Medium. Reload the window or call agyWinNativeFastPrototype.remove() to unload.')
+  console.info('[Win Native Fast] Prototype loaded. Select a GPT model with a matching Fast option. Reload the window or call agyWinNativeFastPrototype.remove() to unload.')
 })()
