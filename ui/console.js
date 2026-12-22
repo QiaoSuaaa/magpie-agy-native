@@ -8,6 +8,7 @@
     'windows-label': 'Windows App / IDE 自动接入', 'windows-help': '同步 Windows 用户环境变量，之后启动的其他进程也可能继承。',
     'google-label': '显示 Google 原生模型', 'google-help': '关闭后，有可用的 magpie 模型时只显示 magpie 模型，不改变已有会话的请求路由。',
     'gpt-fast-label': 'GPT Fast 档位', 'gpt-fast-help': '在 GPT 系模型的右侧思考强度子菜单中加入 (Fast) 档位，通过 Responses 通道以 priority 加速档位调用。',
+    'gpt-fast-standalone-label': 'Fast 独立显示', 'gpt-fast-standalone-help': '需要开启 GPT Fast 档位。如果主题菜单隐藏了 Fast，将各个 Fast 档位改为独立模型条目。',
     'gpt-unified-label': '统一 GPT 请求通道', 'gpt-unified-help': '对支持 Fast 的 GPT，普通档也走 Responses，仍请求普通计费。切换档位时保持请求格式一致，缓存命中取决于上游。',
     'shell-label': '终端 agy 与 shell 接入', 'shell-help': '适用于 macOS 和 Linux。Windows 不修改 shell 配置。',
     'shell-off': '关闭', 'shell-app': '仅 App', 'shell-all': 'App 和终端 agy', save: '保存设置', 'runtime-title': '运行状态', 'runtime-refresh': '刷新',
@@ -23,6 +24,7 @@
   const shell = $('shell')
   const google = $('google')
   const gptFast = $('gpt-fast')
+  const gptFastStandalone = $('gpt-fast-standalone')
   const gptUnified = $('gpt-unified')
   const retry = $('retry')
   const runtimeRefresh = $('runtime-refresh')
@@ -41,6 +43,7 @@
     windows.checked = options.windowsEnv !== false
     google.checked = options.showGoogleModels !== false
     gptFast.checked = options.gptFastModels !== false
+    gptFastStandalone.checked = options.gptFastStandalone === true
     gptUnified.checked = options.gptUnifiedResponses === true
     shell.value = ['off', 'app', 'all'].includes(options.shell) ? options.shell : 'off'
   }
@@ -189,6 +192,7 @@
     (actual.nativeEnabled !== false) === expected.nativeEnabled &&
     (actual.showGoogleModels !== false) === expected.showGoogleModels &&
     (actual.gptFastModels !== false) === expected.gptFastModels &&
+    (actual.gptFastStandalone === true) === expected.gptFastStandalone &&
     (actual.gptUnifiedResponses === true) === expected.gptUnifiedResponses &&
     (actual.windowsEnv !== false) === expected.windowsEnv &&
     (['off', 'app', 'all'].includes(actual.shell) ? actual.shell : 'off') === expected.shell
@@ -205,7 +209,7 @@
       current = (await deadline(bridge.options.get())) || {}
       next = {
         ...current, nativeEnabled: native.checked, showGoogleModels: google.checked,
-        gptFastModels: gptFast.checked, gptUnifiedResponses: gptUnified.checked,
+        gptFastModels: gptFast.checked, gptFastStandalone: gptFastStandalone.checked, gptUnifiedResponses: gptUnified.checked,
         windowsEnv: windows.checked, shell: shell.value,
       }
       saved = (await deadline(bridge.options.set(next), saveTimeoutMs)) || next

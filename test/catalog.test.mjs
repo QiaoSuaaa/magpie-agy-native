@@ -234,6 +234,32 @@ test('Fast uses only slots left after all standard models, including later famil
   assert.equal(injectCatalogue(googleCatalogue(), families, bindings).added.length, 9)
 })
 
+test('standalone Fast keeps the same model IDs, sort entries, placeholders and tiers', () => {
+  const models = [MODELS[0], MODELS[1], { id: 'acme/gpt-plain' }]
+  const groups = groupsFor(models, { gptFastModels: true })
+  const bindings = pool()
+  const grouped = injectCatalogue(googleCatalogue(), groups, bindings)
+  const separate = injectCatalogue(googleCatalogue(), groups, bindings, { gptFastStandalone: true })
+  assert.deepEqual(separate.added, grouped.added)
+  assert.deepEqual(separate.catalogue.models, grouped.catalogue.models)
+  assert.deepEqual(separate.catalogue.agentModelSorts, grouped.catalogue.agentModelSorts)
+  for (const { group, variants } of groups) {
+    const menu = separate.catalogue.groupedModels[group]
+    if (!menu) continue
+    assert.deepEqual(menu.supportedThinkingLevels.map(level => level.thinkingSuffix),
+      variants.filter(v => v.suffix && !v.serviceTier).map(v => v.suffix))
+    assert.equal(menu.defaultThinkingSuffix, grouped.catalogue.groupedModels[group].defaultThinkingSuffix)
+  }
+  const fastIds = separate.added.filter(id => id.endsWith('-fast'))
+  assert.equal(fastIds.length, 4)
+  for (const id of fastIds) {
+    assert.match(separate.catalogue.models[id].displayName, /Fast/)
+    assert.equal(resolveVariant(id, groups).serviceTier, 'priority')
+  }
+  const disabled = injectCatalogue(googleCatalogue(), groupsFor(models), bindings, { gptFastStandalone: true })
+  assert.ok(disabled.added.every(id => !id.endsWith('-fast')))
+})
+
 test('old plain GPT conversations keep their standard placeholder and resolve across Fast toggles', () => {
   const file = path.join(tmp(), 'placeholders.json')
   const models = [{ id: 'acme/gpt-plain' }]

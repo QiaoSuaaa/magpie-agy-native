@@ -74,6 +74,7 @@ Get-Content -Wait "$HOME\.config\magpie\agy-native\daemon.log"
 | `port` | `47390` | 本地端点的端口，只监听 127.0.0.1。 |
 | `showGoogleModels` | `true` | 是否显示 Google 原生模型。关闭后，接入成功且有 magpie 模型时只显示 magpie 模型；不会改变已有会话的请求路由。 |
 | `gptFastModels` | `true` | 在 GPT 的「思考深度」菜单中加入 `(Fast)` 档位，通过 magpie 的 `/v1/responses` 以 `service_tier: "priority"` 调用。普通和 Fast 使用同一模型，切换时沿用客户端发送的历史。关闭此选项后，旧 Fast 请求按对应普通档位处理。 |
+| `gptFastStandalone` | `false` | 需要开启 GPT Fast 档位。将每个 Fast 档位单独显示为一行，兼容不显示特殊思考档位的主题选择器。不改变模型 ID 或请求档位。 |
 | `gptUnifiedResponses` | `false` | 统一 GPT 请求通道。开启后，可选 Fast 的 GPT 普通档也走 `/v1/responses`，明确请求 `default`，仅 Fast 请求 `priority`。同一会话沿用相同的缓存键和历史转换格式。切换服务层级仍可能未命中缓存。若网关不支持，关闭本选项即可让普通档恢复原通道。 |
 | `nativeEnabled` | `true` | 原生接入总开关。关闭后移除自动接入配置，并暂停向原生模型列表追加 magpie 模型。 |
 | `shell` | `off` | `off`（默认）：不改任何 shell 配置，终端里的 `agy` 照常直连 Google；`all`：所有交互式 shell 都导出 `CLOUD_CODE_URL`，终端里的 `agy` 也会追加模型；`app`：只对 Antigravity App 生效。**注意：Windows 上已关闭 shell 注入（仅支持桌面 App / IDE），该项仅在 macOS / Linux 生效。** |

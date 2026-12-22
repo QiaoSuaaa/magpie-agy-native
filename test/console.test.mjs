@@ -57,6 +57,8 @@ test('console saves the native model visibility directly and renders inline runt
   await flush()
   assert.equal(elements.google.checked, true)
   assert.equal(elements['gpt-fast'].checked, true)
+  assert.equal(elements['gpt-fast-standalone'].checked, false)
+  elements['gpt-fast-standalone'].checked = true
   assert.equal(elements['gpt-unified'].checked, false)
   elements['gpt-unified'].checked = true
   assert.equal(elements['runtime-details'].hidden, false)
@@ -72,6 +74,8 @@ test('console saves the native model visibility directly and renders inline runt
   await elements.save.events.click()
   assert.equal(saved.showGoogleModels, false)
   assert.equal(saved.gptFastModels, false)
+  assert.equal(saved.gptFastStandalone, true)
+  assert.equal(elements['gpt-fast-standalone'].checked, true)
   assert.equal(saved.gptUnifiedResponses, true)
   assert.equal(elements['gpt-unified'].checked, true)
   assert.equal(saved.port, 47390)
