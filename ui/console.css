@@ -38,6 +38,8 @@ footer { display: flex; justify-content: space-between; align-items: center; gap
 #status { color: var(--subtle); font-size: 13px; overflow-wrap: anywhere; }
 .runtime { margin-block-start: 22px; }
 .runtime-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+#fast-button-section .runtime-header { flex-wrap: wrap; }
+.fast-button-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .runtime h2 { font-size: 17px; margin: 0; }
 .runtime p { margin-block: 8px; color: var(--subtle); font-size: 13px; }
 .runtime dl:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

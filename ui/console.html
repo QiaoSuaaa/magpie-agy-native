@@ -61,9 +61,14 @@
     <section class="runtime" id="fast-button-section" aria-labelledby="fast-button-title" hidden>
       <div class="runtime-header">
         <h2 id="fast-button-title">Fast button prototype</h2>
-        <button id="fast-button-install" type="button" disabled>Install Fast button</button>
+        <div class="fast-button-actions">
+          <button id="fast-button-install" type="button" disabled>Install Fast button</button>
+          <button id="fast-button-upgrade" type="button" hidden disabled>Upgrade</button>
+          <button id="fast-button-reinstall" type="button" hidden disabled>Reinstall</button>
+        </div>
       </div>
-      <p id="fast-button-help">Optional. Installs the local prototype only; it does not activate the button or restart Antigravity.</p>
+      <p id="fast-button-help">Upgrade and reinstall use the bundled version and back up the existing plugin. Load the button manually after installation.</p>
+      <p id="fast-button-versions" hidden></p>
       <p id="fast-button-note" role="status" aria-live="polite"></p>
     </section>
     <section class="runtime" aria-labelledby="runtime-title">

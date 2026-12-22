@@ -11,7 +11,8 @@
     'gpt-fast-standalone-label': 'Fast 独立显示', 'gpt-fast-standalone-help': '需要开启 GPT Fast 档位。如果主题菜单隐藏了 Fast，将各个 Fast 档位改为独立模型条目。',
     'gpt-unified-label': '统一 GPT 请求通道', 'gpt-unified-help': '对支持 Fast 的 GPT，普通档也走 Responses，仍请求普通计费。切换档位时保持请求格式一致，缓存命中取决于上游。',
     'fast-button-title': 'Fast 按钮原型', 'fast-button-install': '安装 Fast 按钮',
-    'fast-button-help': '可选安装。只安装原型，不会自动加载按钮或重启 Antigravity。',
+    'fast-button-upgrade': '升级', 'fast-button-reinstall': '一键重装',
+    'fast-button-help': '升级和重装会备份现有插件，并安装随包版本。安装后需手动加载按钮。',
     'shell-label': '终端 agy 与 shell 接入', 'shell-help': '适用于 macOS 和 Linux。Windows 不修改 shell 配置。',
     'shell-off': '关闭', 'shell-app': '仅 App', 'shell-all': 'App 和终端 agy', save: '保存设置', 'runtime-title': '运行状态', 'runtime-refresh': '刷新',
   }
@@ -29,8 +30,17 @@
   const gptFastStandalone = $('gpt-fast-standalone')
   const gptUnified = $('gpt-unified')
   const retry = $('retry')
-  const fastInstall = $('fast-button-install')
+  const fastActions = {
+    install: $('fast-button-install'),
+    upgrade: $('fast-button-upgrade'),
+    reinstall: $('fast-button-reinstall'),
+  }
   const fastNote = $('fast-button-note')
+  const fastVersions = $('fast-button-versions')
+  const versionCopy = {
+    zh: { bundled: '随包最新版', installed: '当前安装版本' },
+    en: { bundled: 'Latest bundled version', installed: 'Installed version' },
+  }
   let installing = false
   const installCopy = {
     zh: { running: '正在运行本地安装命令…', installed: '安装成功。按钮需按原型说明加载。', exists: '插件目录已存在，未覆盖。', failed: '安装失败，请查看 magpie 插件日志。', waiting: '尚未收到安装结果，请点运行状态中的刷新，或重新打开此页。' },
@@ -116,7 +126,18 @@
   function renderRuntime(snapshot) {
     const copy = runtimeCopy[lang]
     $('fast-button-section').hidden = snapshot?.fastButtonAvailable !== true
-    fastInstall.disabled = installing || !saved || snapshot?.fastButtonAvailable !== true
+    const versions = snapshot?.fastButtonVersions
+    fastActions.install.hidden = Boolean(versions?.installed)
+    fastActions.upgrade.hidden = versions?.upgradeAvailable !== true
+    fastActions.reinstall.hidden = !(versions?.installed && versions?.bundled)
+    for (const button of Object.values(fastActions)) {
+      button.disabled = button.hidden || installing || !saved || snapshot?.fastButtonAvailable !== true
+    }
+    const versionLabels = Object.entries(versionCopy[lang])
+      .filter(([key]) => typeof versions?.[key] === 'string')
+      .map(([key, label]) => `${label} ${versions[key]}`)
+    fastVersions.textContent = versionLabels.join(' · ')
+    fastVersions.hidden = versionLabels.length === 0
     if (!installing && snapshot?.fastButtonInstall) fastNote.textContent = installCopy[lang][snapshot.fastButtonInstall.state] || ''
     runtimeDetails.textContent = ''
     if (!snapshot || typeof snapshot !== 'object' || !Number.isFinite(snapshot.at)) {
@@ -251,12 +272,13 @@
       save.disabled = $('controls').disabled = false
     }
   })
-  fastInstall.addEventListener('click', async () => {
-    if (!saved || installing || fastInstall.disabled || save.disabled) return
-    installing = fastInstall.disabled = save.disabled = true
+  async function runFastAction(action) {
+    if (!saved || installing || fastActions[action].disabled || save.disabled) return
+    installing = save.disabled = true
+    for (const button of Object.values(fastActions)) button.disabled = true
     const copy = installCopy[lang]
     fastNote.textContent = copy.running
-    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2).padEnd(10, '0')}`
+    const id = `${action}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2).padEnd(10, '0')}`
     try {
       const current = (await deadline(bridge.options.get())) || {}
       // A settings write may outlast the bridge deadline if the plugin host reloads.
@@ -273,9 +295,13 @@
     } catch {
       fastNote.textContent = copy.failed
     } finally {
-      installing = fastInstall.disabled = save.disabled = false
+      installing = save.disabled = false
+      for (const button of Object.values(fastActions)) button.disabled = button.hidden || $('fast-button-section').hidden
     }
-  })
+  }
+  for (const [action, button] of Object.entries(fastActions)) {
+    button.addEventListener('click', () => runFastAction(action))
+  }
   runtimeRefresh.addEventListener('click', refreshRuntime)
   void load().then(refreshRuntime)
 })()

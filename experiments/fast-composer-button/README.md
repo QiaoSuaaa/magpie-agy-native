@@ -4,7 +4,7 @@
 
 ## 安装
 
-Windows 上可以从 Win Native 控制台点击 **安装 Fast 按钮**。若已装过旧版原型，先退出 Antigravity，把 `%USERPROFILE%\.gemini\config\plugins\win-native-fast-button` 移到插件目录之外，再点安装并重开 Antigravity。安装后按下一节加载新版脚本。之前保存过 DevTools snippet 的话，需用新版脚本替换旧内容。
+Windows 上可以从 Win Native 控制台点击 **安装 Fast 按钮**。检测到已装版本时，可以点 **一键重装** 安装随包版本；随包版本更新时，还会显示 **升级**。两种操作都会把原目录备份到 `%USERPROFILE%\.gemini\config\` 下的 `win-native-fast-button-*\previous`，具体路径见 magpie 插件日志。完成后按下一节加载新版脚本。之前保存过 DevTools snippet 的话，需用新版脚本替换旧内容。
 
 也可以在仓库根目录运行以下命令，自动复制到桌面 App 的用户插件目录，不覆盖已有插件：
 
