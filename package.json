@@ -1,10 +1,10 @@
 {
   "name": "magpie-agy-native",
-  "version": "0.1.24",
+  "version": "0.1.25",
   "description": "magpie plugin: magpie's models in Antigravity's own model list (desktop app and agy CLI), beside Google's, with Google's sign-in kept",
   "type": "module",
   "main": "./index.mjs",
-  "files": ["index.mjs", "agent.js", "daemon.mjs", "launch-windows.mjs", "launch-windows.cmd", "icon.svg", "ui/console.html", "ui/console.js", "ui/console.css", "lib/", "native/", "docs/", "README.md", "README.en.md", "CHANGELOG.md", "NOTICE.md", "LICENSE"],
+  "files": ["index.mjs", "agent.js", "daemon.mjs", "launch-windows.mjs", "launch-windows.cmd", "icon.svg", "ui/console.html", "ui/console.js", "ui/console.css", "experiments/fast-composer-button/plugin.json", "experiments/fast-composer-button/install.mjs", "experiments/fast-composer-button/activate.mjs", "experiments/fast-composer-button/fast-button.js", "experiments/fast-composer-button/README.md", "lib/", "native/", "docs/", "README.md", "README.en.md", "CHANGELOG.md", "NOTICE.md", "LICENSE"],
   "keywords": [
     "magpie",
     "magpie-agent",

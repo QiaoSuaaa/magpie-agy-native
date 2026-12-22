@@ -115,3 +115,24 @@ test('a save that times out during plugin reload still reports saved when option
   assert.equal(elements.controls.disabled, false)
   assert.equal(elements.save.disabled, false)
 })
+
+
+test('optional Windows install only submits on click and displays a matching result', async () => {
+  let settings = { gptFastModels: false }, writes = 0
+  const elements = open({
+    ready: Promise.resolve({ lang: 'zh' }),
+    options: { get: async () => settings, set: async next => { writes++; settings = next; return next } },
+  }, (tag, context) => {
+    context.agyRuntimeStatus = { at: Date.now(), fastButtonAvailable: true,
+      fastButtonInstall: writes ? { id: settings.fastButtonInstallRequest, state: 'installed' } : undefined }
+    queueMicrotask(() => tag.onload?.())
+  })
+  await flush()
+  await flush()
+  assert.equal(writes, 0)
+  assert.equal(elements['fast-button-section'].hidden, false)
+  await elements['fast-button-install'].events.click()
+  assert.equal(writes, 1)
+  assert.equal(settings.gptFastModels, false, 'installation does not change model settings')
+  assert.match(elements['fast-button-note'].textContent, /安装成功/)
+})

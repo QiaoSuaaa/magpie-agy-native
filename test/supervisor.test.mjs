@@ -300,6 +300,27 @@ test('on Windows the row switched on sets CLOUD_CODE_URL in the user’s environ
   assert.equal(volatile.value, 'http://127.0.0.1:1')
 })
 
+test('a reused Windows supervisor publishes the result of a new Fast button install request', async t => {
+  const home = tempDir('agy-native-home-')
+  const statusFile = path.join(home, 'runtime.local.js')
+  const port = await freePort()
+  const log = []
+  const supervisor = startSupervisor({
+    options: { port, nativeEnabled: false }, home, env: homeEnv(home), platform: 'win32',
+    winenv: fakeVolatile(), statusFile, log: (_level, message) => log.push(message),
+  })
+  t.after(() => supervisor.stop())
+  await waitFor(() => fs.existsSync(statusFile))
+  const manifest = path.join(home, '.gemini', 'config', 'plugins', 'win-native-fast-button', 'plugin.json')
+  assert.equal(fs.existsSync(manifest), false)
+
+  const options = { fastButtonInstallRequest: 'fast-request-1234' }
+  assert.equal(startSupervisor({ options }), supervisor)
+  await waitFor(() => fs.readFileSync(statusFile, 'utf8').includes('"fastButtonInstall":{"id":"fast-request-1234","state":"installed"}'))
+  assert.ok(fs.existsSync(manifest))
+  assert.ok(log.some(message => message.includes('Fast button installer (installed)')))
+})
+
 test('on Windows another program on the port gets no CLOUD_CODE_URL, and a port free for one check keeps it', async t => {
   const home = tempDir('agy-native-home-')
   const state = path.join(home, 'agy-native.json')

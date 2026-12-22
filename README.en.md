@@ -69,6 +69,8 @@ The console’s **Runtime status** section shows the daemon version, attachment,
 
 Set them with `magpie plugin options magpie-agy-native '{…}'`, or with Options on the plugin page.
 
+On Windows, use **Install Fast button** in the console to run the bundled local installer. Installation is opt-in and does not activate the button. See the [prototype instructions](experiments/fast-composer-button/README.md); on failure, check the magpie plugin log.
+
 | Option | Default | Description |
 | --- | --- | --- |
 | `port` | `47390` | Port of the local endpoint, which listens on 127.0.0.1 only. |

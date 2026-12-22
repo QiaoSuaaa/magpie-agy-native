@@ -10,6 +10,8 @@
     'gpt-fast-label': 'GPT Fast 档位', 'gpt-fast-help': '在 GPT 系模型的右侧思考强度子菜单中加入 (Fast) 档位，通过 Responses 通道以 priority 加速档位调用。',
     'gpt-fast-standalone-label': 'Fast 独立显示', 'gpt-fast-standalone-help': '需要开启 GPT Fast 档位。如果主题菜单隐藏了 Fast，将各个 Fast 档位改为独立模型条目。',
     'gpt-unified-label': '统一 GPT 请求通道', 'gpt-unified-help': '对支持 Fast 的 GPT，普通档也走 Responses，仍请求普通计费。切换档位时保持请求格式一致，缓存命中取决于上游。',
+    'fast-button-title': 'Fast 按钮原型', 'fast-button-install': '安装 Fast 按钮',
+    'fast-button-help': '可选安装。只安装原型，不会自动加载按钮或重启 Antigravity。',
     'shell-label': '终端 agy 与 shell 接入', 'shell-help': '适用于 macOS 和 Linux。Windows 不修改 shell 配置。',
     'shell-off': '关闭', 'shell-app': '仅 App', 'shell-all': 'App 和终端 agy', save: '保存设置', 'runtime-title': '运行状态', 'runtime-refresh': '刷新',
   }
@@ -27,6 +29,13 @@
   const gptFastStandalone = $('gpt-fast-standalone')
   const gptUnified = $('gpt-unified')
   const retry = $('retry')
+  const fastInstall = $('fast-button-install')
+  const fastNote = $('fast-button-note')
+  let installing = false
+  const installCopy = {
+    zh: { running: '正在运行本地安装命令…', installed: '安装成功。按钮需按原型说明加载。', exists: '插件目录已存在，未覆盖。', failed: '安装失败，请查看 magpie 插件日志。', waiting: '尚未收到安装结果，请点运行状态中的刷新，或重新打开此页。' },
+    en: { running: 'Running the local installer…', installed: 'Installed. Follow the prototype instructions to load the button.', exists: 'The plugin directory already exists; nothing was overwritten.', failed: 'Installation failed. See the magpie plugin log.', waiting: 'No result yet. Refresh runtime status or reopen this page.' },
+  }
   const runtimeRefresh = $('runtime-refresh')
   const runtimeNote = $('runtime-note')
   const runtimeDetails = $('runtime-details')
@@ -106,6 +115,9 @@
 
   function renderRuntime(snapshot) {
     const copy = runtimeCopy[lang]
+    $('fast-button-section').hidden = snapshot?.fastButtonAvailable !== true
+    fastInstall.disabled = installing || !saved || snapshot?.fastButtonAvailable !== true
+    if (!installing && snapshot?.fastButtonInstall) fastNote.textContent = installCopy[lang][snapshot.fastButtonInstall.state] || ''
     runtimeDetails.textContent = ''
     if (!snapshot || typeof snapshot !== 'object' || !Number.isFinite(snapshot.at)) {
       runtimeDetails.hidden = true
@@ -153,7 +165,9 @@
         tag.src = `runtime.local.js?t=${Date.now()}`
         document.head.appendChild(tag)
       }), 5000)
-      renderRuntime(globalThis.agyRuntimeStatus)
+      const snapshot = globalThis.agyRuntimeStatus
+      renderRuntime(snapshot)
+      return snapshot
     } catch {
       renderRuntime(undefined)
     } finally {
@@ -235,6 +249,31 @@
       status(`${messages[lang][4]}${detail}`)
     } finally {
       save.disabled = $('controls').disabled = false
+    }
+  })
+  fastInstall.addEventListener('click', async () => {
+    if (!saved || installing || fastInstall.disabled || save.disabled) return
+    installing = fastInstall.disabled = save.disabled = true
+    const copy = installCopy[lang]
+    fastNote.textContent = copy.running
+    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2).padEnd(10, '0')}`
+    try {
+      const current = (await deadline(bridge.options.get())) || {}
+      // A settings write may outlast the bridge deadline if the plugin host reloads.
+      try { await deadline(bridge.options.set({ ...current, fastButtonInstallRequest: id }), 8000) } catch {}
+      for (let i = 0; i < 12; i++) {
+        const result = (await refreshRuntime())?.fastButtonInstall
+        if (result?.id === id && ['installed', 'exists', 'failed'].includes(result.state)) {
+          fastNote.textContent = copy[result.state]
+          return
+        }
+        await new Promise(resolve => setTimeout(resolve, 1000))
+      }
+      fastNote.textContent = copy.waiting
+    } catch {
+      fastNote.textContent = copy.failed
+    } finally {
+      installing = fastInstall.disabled = save.disabled = false
     }
   })
   runtimeRefresh.addEventListener('click', refreshRuntime)

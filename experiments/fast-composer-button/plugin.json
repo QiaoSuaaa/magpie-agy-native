@@ -1,0 +1,7 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "win-native-fast-button",
+  "displayName": "Win Native Fast Button (Prototype)",
+  "description": "Local GPT-6.2 Sol Fast button prototype. After installation, use the activation command in the README.",
+  "version": "0.0.2"
+}
