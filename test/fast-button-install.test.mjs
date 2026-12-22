@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fastButtonVersions, installReceipt, runFastButtonInstall } from '../lib/fast-button-install.mjs'
+import { fastButtonVersions, installReceipt, restoreFastButton, runFastButtonInstall } from '../lib/fast-button-install.mjs'
 import { tempDir } from './tempdir.mjs'
 
 const target = home => path.join(home, '.gemini', 'config', 'plugins', 'win-native-fast-button')
@@ -96,6 +96,31 @@ test('successful install actions run the bundled activator once and report its o
     assert.deepEqual(installReceipt(home), { id: request, state: 'installed', activation })
     if (error) assert.ok(logs.some(([, message]) => message.includes(error.message)))
   }
+})
+
+test('window recovery requires both the installed plugin and existing bridge discovery', async () => {
+  const home = tempDir('agy-fast-restore-')
+  const appData = path.join(home, 'appdata')
+  const desktop = path.join(appData, 'Antigravity')
+  fs.mkdirSync(desktop, { recursive: true })
+  const calls = [], logs = []
+  const options = { platform: 'win32', home, appData, execPath: process.execPath, log: (...entry) => logs.push(entry),
+    execute: (_exe, args, _env, done) => {
+      calls.push(args)
+      done(null, calls.length === 1 ? 'already-loaded\n' : 'Fast prototype loaded\n')
+    } }
+  await restoreFastButton(options)
+  const discovery = path.join(desktop, 'DevToolsActivePort')
+  fs.writeFileSync(discovery, 'test')
+  await restoreFastButton(options)
+  assert.equal(calls.length, 0)
+  fs.mkdirSync(target(home), { recursive: true })
+  fs.writeFileSync(path.join(target(home), 'plugin.json'), JSON.stringify({ name: 'win-native-fast-button', version: '0.0.3' }))
+  await restoreFastButton(options)
+  await restoreFastButton(options)
+  assert.equal(calls.length, 2)
+  assert.deepEqual(calls[0].map(value => path.basename(value)), ['activate.mjs', '--ensure'])
+  assert.equal(logs.length, 1, 'the already loaded window is left alone')
 })
 
 test('installer errors are logged and exposed as a safe failure state', async () => {

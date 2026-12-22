@@ -4,8 +4,8 @@ import path from 'node:path'
 
 const mode = process.argv[2] ?? '--load'
 const report = mode === '--load' && process.argv[3] === '--report'
-if (!['--check', '--load', '--remove'].includes(mode) || process.argv.length > (report ? 4 : 3)) {
-  console.error('Usage: node activate.mjs [--check | --load [--report] | --remove]')
+if (!['--check', '--load', '--ensure', '--remove'].includes(mode) || process.argv.length > (report ? 4 : 3)) {
+  console.error('Usage: node activate.mjs [--check | --load [--report] | --ensure | --remove]')
   process.exit(2)
 }
 
@@ -85,12 +85,14 @@ try {
   if (mode === '--check') {
     console.log('Found one matching Antigravity desktop Hub. No script was run.')
   } else {
-    const code = mode === '--load' ? readFileSync(new URL('./fast-button.js', import.meta.url), 'utf8') : 'globalThis.agyWinNativeFastPrototype?.remove?.()'
-    const expression = `(() => {\nif (location.origin !== ${JSON.stringify(origin)}) return 'changed';\n${code}\nreturn document.querySelector('[data-testid="win-native-fast-prototype"]') ? 'visible' : globalThis.agyWinNativeFastPrototype ? 'loaded' : 'removed';\n})()`
+    const code = mode === '--remove' ? 'globalThis.agyWinNativeFastPrototype?.remove?.()' : readFileSync(new URL('./fast-button.js', import.meta.url), 'utf8')
+    const guard = mode === '--ensure' ? "if (globalThis.agyWinNativeFastPrototype) return 'already-loaded';" : ''
+    const expression = `(() => {\nif (location.origin !== ${JSON.stringify(origin)}) return 'changed';\n${guard}\n${code}\nreturn document.querySelector('[data-testid="win-native-fast-prototype"]') ? 'visible' : globalThis.agyWinNativeFastPrototype ? 'loaded' : 'removed';\n})()`
     const state = await evaluate(socket, expression)
     if (state === 'changed') throw new Error('The Hub navigated before activation. Nothing was loaded.')
     if (state === 'visible') console.log(report ? state : 'Fast prototype loaded; the button is visible next to the current model.')
     else if (state === 'loaded') console.log(report ? state : 'Fast prototype loaded. Select a GPT model with a matching Fast option.')
+    else if (state === 'already-loaded' && mode === '--ensure') console.log(state)
     else if (state === 'removed') console.log('Fast prototype is not running in the current Hub.')
     else throw new Error('Unexpected response from the local Hub.')
   }

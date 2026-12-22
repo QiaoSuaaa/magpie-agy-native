@@ -61,6 +61,8 @@ test('console saves the native model visibility directly and renders inline runt
   elements['gpt-fast-standalone'].checked = true
   assert.equal(elements['gpt-unified'].checked, false)
   elements['gpt-unified'].checked = true
+  assert.equal(elements['fast-button-auto-restore'].checked, false)
+  elements['fast-button-auto-restore'].checked = true
   assert.equal(elements['runtime-details'].hidden, false)
   const text = elements['runtime-details'].children.map(node => node.textContent)
   assert.ok(text.includes('运行中'))
@@ -78,6 +80,8 @@ test('console saves the native model visibility directly and renders inline runt
   assert.equal(elements['gpt-fast-standalone'].checked, true)
   assert.equal(saved.gptUnifiedResponses, true)
   assert.equal(elements['gpt-unified'].checked, true)
+  assert.equal(saved.fastButtonAutoRestore, true)
+  assert.equal(elements['fast-button-auto-restore'].checked, true)
   assert.equal(saved.port, 47390)
   assert.match(elements.status.textContent, /已保存/)
 })

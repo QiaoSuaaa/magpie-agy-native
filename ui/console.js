@@ -13,6 +13,8 @@
     'fast-button-title': 'Fast 按钮原型', 'fast-button-install': '安装 Fast 按钮',
     'fast-button-upgrade': '升级', 'fast-button-reinstall': '一键重装',
     'fast-button-help': '升级和重装会备份现有插件。安装成功后会尝试加载到当前 Antigravity 窗口。',
+    'fast-button-auto-label': '重开 Antigravity 后自动恢复',
+    'fast-button-auto-help': '勾选后点保存设置。Win Native 会定期检查并复用现有本机调试桥。',
     'shell-label': '终端 agy 与 shell 接入', 'shell-help': '适用于 macOS 和 Linux。Windows 不修改 shell 配置。',
     'shell-off': '关闭', 'shell-app': '仅 App', 'shell-all': 'App 和终端 agy', save: '保存设置', 'runtime-title': '运行状态', 'runtime-refresh': '刷新',
   }
@@ -29,6 +31,7 @@
   const gptFast = $('gpt-fast')
   const gptFastStandalone = $('gpt-fast-standalone')
   const gptUnified = $('gpt-unified')
+  const fastAutoRestore = $('fast-button-auto-restore')
   const retry = $('retry')
   const fastActions = {
     install: $('fast-button-install'),
@@ -70,6 +73,7 @@
     gptFast.checked = options.gptFastModels !== false
     gptFastStandalone.checked = options.gptFastStandalone === true
     gptUnified.checked = options.gptUnifiedResponses === true
+    fastAutoRestore.checked = options.fastButtonAutoRestore === true
     shell.value = ['off', 'app', 'all'].includes(options.shell) ? options.shell : 'off'
   }
 
@@ -235,6 +239,7 @@
     (actual.gptFastModels !== false) === expected.gptFastModels &&
     (actual.gptFastStandalone === true) === expected.gptFastStandalone &&
     (actual.gptUnifiedResponses === true) === expected.gptUnifiedResponses &&
+    (actual.fastButtonAutoRestore === true) === expected.fastButtonAutoRestore &&
     (actual.windowsEnv !== false) === expected.windowsEnv &&
     (['off', 'app', 'all'].includes(actual.shell) ? actual.shell : 'off') === expected.shell
 
@@ -251,7 +256,7 @@
       next = {
         ...current, nativeEnabled: native.checked, showGoogleModels: google.checked,
         gptFastModels: gptFast.checked, gptFastStandalone: gptFastStandalone.checked, gptUnifiedResponses: gptUnified.checked,
-        windowsEnv: windows.checked, shell: shell.value,
+        fastButtonAutoRestore: fastAutoRestore.checked, windowsEnv: windows.checked, shell: shell.value,
       }
       saved = (await deadline(bridge.options.set(next), saveTimeoutMs)) || next
       render(saved)
