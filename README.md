@@ -83,6 +83,7 @@ Windows 用户也可在控制台点击「安装 Fast 按钮」，由 Win Native 
 | `windowsEnv` | `true` | Windows 专用：`true`（默认）时，打开插件行且本地端点就绪后，通过进程内 Win32 FFI 自动把 `CLOUD_CODE_URL` 写入用户易失环境变量（`HKCU\Volatile Environment`）并优先广播给 Explorer（~13ms），直接点原图标重启 Antigravity 桌面 App 即可生效；关闭行、端口被占用或注销/重启后自动清除。设为 `false` 可关闭，改用桌面启动器 `launch-windows.mjs`。 |
 | `maxEntries` | `120` | 每个普通或 Fast 档位各占一个名额。先按 magpie 的顺序分配完整的普通档位组，再用剩余名额添加 Fast 档位。 |
 | `orchestrator` | `both` | magpie 模型在 Orchestrator 里能担任的角色：`both`（编排和执行）、`executors`（只执行）、`off`（都不行，同时也不再保持开关刷新走 Cloud Code，见下文）。 |
+| `teamwork` | `inherit` | Teamwork 子 Agent 的模型选择：`inherit`（默认，允许子 Agent 继承父会话模型）或 `native`（保持 Antigravity 原生默认行为）。 |
 | `excludeProviders` | `[]` | 注入模型时跳过的服务商前缀；默认为空，按 magpie 的模型列表配置显示（保留 Google 原生模型的同时一并显示）。如需排除本机 `agy-cli` 模型，可设为 `["agy-cli"]`。 |
 | `upstream` | `https://daily-cloudcode-pa.googleapis.com` | Google Cloud Code 的地址。 |
 | `proxy` | 空 | 连接 Google 时用的 HTTP 代理；留空则使用 `HTTPS_PROXY`。 |

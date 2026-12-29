@@ -20,6 +20,7 @@ const DEFAULTS = {
   excludeProviders: JSON.stringify(optionsOf({}).excludeProviders),
   maxEntries: String(DEFAULT_MAX_ENTRIES),
   orchestrator: optionsOf({}).orchestrator,
+  teamwork: optionsOf({}).teamwork,
   upstream: DEFAULT_UPSTREAM,
   proxy: '',
   apiProvider: DEFAULT_API_PROVIDER,
