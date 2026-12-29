@@ -1,7 +1,6 @@
 name: platforms
 
 on:
-  push:
   workflow_dispatch:
 
 permissions:
